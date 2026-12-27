@@ -1,0 +1,17 @@
+# No stated licence: never publish
+assets/policies/
+assets/d1_arm/
+worlds/go2_d1.usd
+
+# NVIDIA assets (1.1 GB): download with scripts/fetch_assets.py
+assets/nvidia/
+
+# Other people's repositories
+third_party/
+
+# Test output
+runs/
+
+__pycache__/
+*.pyc
+.env

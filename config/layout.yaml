@@ -1,0 +1,48 @@
+# The two-floor warehouse, built from NVIDIA pieces. Metres; x = east, y = north. Used by the 2D plan and the 3D scene.
+hall: {x: [-10.0, 9.2], y: [-12.0, 17.8], height: 9.0}         # NVIDIA Simple_Warehouse, inside of the walls
+hall_racks: [-10.0, -3.8, -8.7, 12.5]                          # already in the hall, west wall: x min, y min, x max, y max
+hall_cart: [-7.1, 12.9, -5.2, 14.3]
+
+deck:                                                          # upper floor: two NVIDIA Mezzanine_A01 modules, side by side
+  z: 3.3                                                       # lowered from 4.6 m to meet the staircase
+  modules: [[4.9, 5.0], [4.9, 12.3]]
+  half: 3.65                                                   # each module's floor is 7.3 x 7.3 m
+stairs:                                                        # NVIDIA SM_StairsSmall: 22 steps, 15 cm high, 40 cm deep
+  at: [1.25, 4.0]                                              # foot and top are both at this x; it runs 7 m west and turns
+  length: 7.0                                                  # flights + landing
+  flight_1: [0.1, 1.4]                                         # y range, from `at`
+  flight_2: [1.6, 2.9]
+  landing: 2.6                                                 # depth; NVIDIA's own is 1.6 m, the rest is added
+  landing_z: 1.8
+
+# Loaded racks: the same row stands on both floors, one above the other. Long side along y.
+racks:
+  x: 7.7
+  bays: [4.4, 8.4, 12.4]                                       # centre y of each 4 m bay
+  depth: 1.08
+  shelves: [0.7, 1.75]                                         # shelf heights above the floor
+
+# Loose things: NVIDIA prop, size [x, y], positions, turn (deg)
+ground:
+  props:
+    - {name: pallets, asset: SM_PaletteA_01, size: [1.22, 1.0], at: [[4.5, -9.5], [6.5, -9.5]], turn: 0, boxes: true}
+    - {name: barrels, asset: SM_BarelPlastic_A_01, size: [0.6, 0.7], at: [[8.4, -6.5], [8.4, -5.6]], turn: 0}
+    - {name: dock, asset: SM_PaletteA_01, size: [1.22, 1.0], at: [[-5.0, -9.0]], turn: 0}
+  pick: {box_red: [7.35, 4.4], box_green: [7.35, 12.4]}
+  places:                                                      # x, y, direction the robot faces (degrees)
+    home: [-2.0, -2.0, 90]
+    dock: [-5.0, -7.6, -90]
+    rack_G1: [6.2, 4.4, 0]
+    rack_G2: [6.2, 12.4, 0]
+    pallets: [5.5, -8.1, -90]
+    stairs_bottom: [2.4, 4.75, 180]
+upper:
+  props:
+    - {name: pallets, asset: SM_PaletteA_01, size: [1.22, 1.0], at: [[2.3, 15.0]], turn: 0, boxes: true}
+    - {name: barrels, asset: SM_BarelPlastic_A_01, size: [0.6, 0.7], at: [[1.9, 2.1], [2.7, 2.1]], turn: 0}
+  pick: {box_blue: [7.35, 8.4], box_yellow: [7.35, 12.4]}
+  places:
+    stairs_top: [2.4, 6.25, 0]
+    rack_U1: [6.2, 8.4, 0]
+    rack_U2: [6.2, 12.4, 0]
+    pallets_upper: [2.3, 13.6, 90]

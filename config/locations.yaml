@@ -1,0 +1,8 @@
+# Named places the robot can go to: x, y in metres, yaw in degrees (world frame).
+# At a shelf the robot faces the box on it. First guesses: to be tuned when picking works.
+home:     [0.0,  0.0,   0]
+shelf_A1: [3.0,  0.4,  90]
+shelf_A2: [4.5,  0.4,  90]
+shelf_A3: [6.0,  0.4,  90]
+shelf_B1: [4.5, -0.4, -90]
+dock:     [0.0, -1.65, -90]
