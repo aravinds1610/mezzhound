@@ -1,6 +1,9 @@
 """Build worlds/go2_d1.usd: NVIDIA's Go2 with a Unitree D1 arm fixed on its back, folded. Pure USD, no Isaac Sim needed.
 The arm comes from assets/d1_arm/d1.urdf. That file only has the weight of the empty shells (0.72 kg), so motors are added
-to the links and the rest goes to the base, up to Unitree's published 3.152 kg (method and mount: Lukasterixx/D1Training)."""
+to the links and the rest goes to the base, up to Unitree's published 3.152 kg (method: Lukasterixx/D1Training). The arm stands on the
+robot's back; D1Training mounts it at 0.0855 m, which leaves a gap of 2.8 cm on this Go2 model.
+--forward CM: mount the arm that much further forward, in worlds/go2_d1_CMcm.usd, for go2_stair_test.py."""
+import argparse
 import math
 import os
 import sys
@@ -13,8 +16,11 @@ from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade, Vt
 ROOT = Path(__file__).resolve().parent.parent
 GO2 = ROOT / "assets/nvidia/Isaac/IsaacLab/Robots/Unitree/Go2/go2.usd"
 ARM = ROOT / "assets/d1_arm"
-OUT = ROOT / "worlds/go2_d1.usd"
-MOUNT, ARM_KG = (-0.019, 0.0, 0.0855), 3.152
+ap = argparse.ArgumentParser()
+ap.add_argument("--forward", type=int, default=0, metavar="CM")
+FORWARD = ap.parse_args().forward
+OUT = ROOT / (f"worlds/go2_d1_{FORWARD}cm.usd" if FORWARD else "worlds/go2_d1.usd")
+MOUNT, ARM_KG = (-0.019 + FORWARD / 100, 0.0, 0.058), 3.152
 MOTOR_KG = {"Link1": 0.060, "Link2": 0.060, "Link3": 0.045, "Link4": 0.045, "Link5": 0.045, "Link6": 0.090}
 FOLDED = {"Joint1": 0.0, "Joint2": -1.5, "Joint3": 1.5, "Joint4": 0.0, "Joint5": 0.0, "Joint6": 0.0, "Joint7_1": 0.0, "Joint7_2": 0.0}
 
@@ -166,6 +172,39 @@ for n, q in prims.items():
     r = box.ComputeWorldBound(st.GetPrimAtPath(q.GetPath())).ComputeAlignedRange()
     lo, hi = np.minimum(lo, r.GetMin()), np.maximum(hi, r.GetMax())
     print("    ", n, np.round(r.GetMin(), 2), np.round(r.GetMax(), 2))
-test("folded arm is above the back and compact", lo[2] > 0.08 and hi[2] < 0.36 and lo[0] > -0.45 and hi[0] < 0.40,
+test("folded arm is above the back and compact", lo[2] > 0.05 and hi[2] < 0.36 and lo[0] > -0.45 and hi[0] < 0.40,
      f"x {lo[0]:.2f}..{hi[0]:.2f}, z {lo[2]:.2f}..{hi[2]:.2f}, centre of mass {np.round(com, 3)}")
+
+
+def triangles(prim):
+    mesh, cache = UsdGeom.Mesh(prim), UsdGeom.XformCache()
+    T = np.array(cache.GetLocalToWorldTransform(prim) * cache.GetLocalToWorldTransform(st.GetPrimAtPath("/robot/base")).GetInverse())
+    v = (np.c_[np.array(mesh.GetPointsAttr().Get()), np.ones(len(mesh.GetPointsAttr().Get()))] @ T)[:, :3]
+    corners, out, k = mesh.GetFaceVertexIndicesAttr().Get(), [], 0
+    for n in mesh.GetFaceVertexCountsAttr().Get():
+        out += [(corners[k], corners[k + i], corners[k + i + 1]) for i in range(1, n - 1)]
+        k += n
+    v = v[np.array(out)]
+    area = np.cross(v[:, 1, :2] - v[:, 0, :2], v[:, 2, :2] - v[:, 0, :2])
+    return v[np.abs(area) > 1e-12], area[np.abs(area) > 1e-12]
+
+
+def heights(tri, x, y):
+    """Heights at which a vertical line through (x, y) meets the surface."""
+    (v, area), at = tri, np.array([x, y])
+    a, b, c = v[:, 0], v[:, 1], v[:, 2]
+    u, w = np.cross(at - a[:, :2], c[:, :2] - a[:, :2]) / area, np.cross(b[:, :2] - a[:, :2], at - a[:, :2]) / area
+    hit = (u >= 0) & (w >= 0) & (u + w <= 1)
+    return (a[:, 2] + u * (b[:, 2] - a[:, 2]) + w * (c[:, 2] - a[:, 2]))[hit]
+
+
+back, foot, gaps = triangles(st.GetPrimAtPath("/robot/base/visuals/mesh_0")), triangles(st.GetPrimAtPath("/robot/arm_base/mesh")), []
+for x in np.arange(-0.09, 0.055, 0.005) + FORWARD / 100:
+    for y in np.arange(-0.065, 0.066, 0.005):
+        under, over = heights(back, x, y), heights(foot, x, y)
+        if len(under) and len(over) and over.min() < foot[0][:, :, 2].min() + 0.001:     # only its rim: the base is hollow underneath
+            gaps.append(1000 * (over.min() - under.max()))
+gaps = np.array(gaps)
+test("arm stands on the back, no gap and not sunk in", -2 < gaps.min() < 0.5 and gaps.max() < 5,
+     f"distance under the rim of its base {gaps.min():.1f} to {gaps.max():.1f} mm, middle value {np.median(gaps):.1f} mm")
 sys.exit(0 if ok else 1)

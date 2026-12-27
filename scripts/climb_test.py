@@ -19,10 +19,11 @@ L = yaml.safe_load((Path(__file__).resolve().parent.parent / "config/layout.yaml
 S, DECK = L["stairs"], L["deck"]["z"]
 y1, y2 = (S["at"][1] + sum(S[f]) / 2 for f in ("flight_1", "flight_2"))
 turn_x = S["at"][0] - S["length"] + S["landing"] / 2                    # middle of the landing
-foot = top = S["at"][0] + 1.9                               # room to turn around before the first step
+foot = top = S["at"][0] + 2.6                               # room to turn around before the first step
 home = L["ground"]["places"]["home"][:2]
-ROUTE = [("foot of the stairs", foot, y1, 0), ("landing", turn_x, y1, S["landing_z"]), ("landing, turned", turn_x, y2, S["landing_z"]), ("upper floor", top, y2, DECK),
-         ("landing", turn_x, y2, S["landing_z"]), ("landing, turned", turn_x, y1, S["landing_z"]), ("foot of the stairs", foot, y1, 0), ("home", *home, 0)]
+around = (foot, L["deck"]["modules"][0][1] - L["deck"]["half"] - 1.6)       # not straight across: a column of the upper floor stands there
+ROUTE = [("around the column", *around, 0), ("foot of the stairs", foot, y1, 0), ("landing", turn_x, y1, S["landing_z"]), ("landing, turned", turn_x, y2, S["landing_z"]), ("upper floor", top, y2, DECK),
+         ("landing", turn_x, y2, S["landing_z"]), ("landing, turned", turn_x, y1, S["landing_z"]), ("foot of the stairs", foot, y1, 0), ("around the column", *around, 0), ("home", *home, 0)]
 
 rclpy.init()
 node = rclpy.create_node("climb_test")
@@ -74,7 +75,8 @@ for trip in range(args.trips):
                 sys.exit(1)
             ahead = max(along, 0) + 0.6
             error = wrap(math.atan2(y0 + ahead * uy - pose["y"], x0 + ahead * ux - pose["x"]) - pose["yaw"])
-            drive(0 if abs(error) > 0.6 else args.speed * (1 - abs(error)), clip(2.0 * error, 0.5))
+            # wide turns while walking: told to turn on the spot, the policy may stand still, or fall afterwards
+            drive(0.3 if abs(error) > 0.6 else args.speed * (1 - abs(error)), clip(2.0 * error, 0.5))
         height = pose["z"] - floor
         good = 0.2 < height < 0.45
         print("PASS" if good else "FAIL", f"trip {trip + 1}: {name}, {pose['z']:.2f} m up, {pose['t'] - t0:.0f} s"

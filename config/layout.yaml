@@ -7,13 +7,14 @@ deck:                                                          # upper floor: tw
   z: 3.3                                                       # lowered from 4.6 m to meet the staircase
   modules: [[4.9, 5.0], [4.9, 12.3]]
   half: 3.65                                                   # each module's floor is 7.3 x 7.3 m
-stairs:                                                        # NVIDIA SM_StairsSmall: 22 steps, 15 cm high, 40 cm deep
+stairs:                                                        # the way up: two flights side by side with a landing between them
+  kind: ramp                                                   # ramp: 17 degrees. stairs: NVIDIA SM_StairsSmall, 22 steps of 15 x 40 cm; set length 7.0, landing_z 1.8
   at: [1.25, 4.0]                                              # foot and top are both at this x; it runs 7 m west and turns
-  length: 7.0                                                  # flights + landing
+  length: 8.0                                                  # flights + landing
   flight_1: [0.1, 1.4]                                         # y range, from `at`
   flight_2: [1.6, 2.9]
   landing: 2.6                                                 # depth; NVIDIA's own is 1.6 m, the rest is added
-  landing_z: 1.8
+  landing_z: 1.65
 
 # Loaded racks: the same row stands on both floors, one above the other. Long side along y.
 racks:

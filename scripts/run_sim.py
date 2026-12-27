@@ -1,11 +1,12 @@
-"""Run the Go2 with its D1 arm in the two-floor warehouse, driven over ROS 2. Start it with ./run.sh [--headless] [--shots] [--record]
+"""Run the Go2 with its D1 arm in the two-floor warehouse, driven over ROS 2. Start it with ./run.sh [--headless] [--shots] [--clip NAME] [--record]
 
 ROS 2 in:   /cmd_vel       geometry_msgs/Twist  (stops if nothing arrives for 0.5 s)
+            /arm_command   sensor_msgs/JointState  names and wanted positions (rad; Joint7_1, Joint7_2: m). Moves there at a calm speed
 ROS 2 out:  /clock, /odom, /tf (odom -> base_link), /joint_states      50 Hz, sim time
             /front_cam/image_raw, /front_cam/camera_info               5 Hz
 /odom is the simulator's true pose, so nothing drifts yet.
 
-The walking policy and motor model are in go2_policy.py. The arm stays folded (its motors hold it there).
+The walking policy and motor model are in go2_policy.py. The arm starts folded; its motors hold it wherever it was sent.
 The policy needs the ground height around the robot: this script measures it with rays, which a real robot can't do.
 """
 import argparse
@@ -22,6 +23,11 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--headless", action="store_true")
 ap.add_argument("--shots", action="store_true", help="save a picture of the robot every 4 s of sim time in runs/shots")
 ap.add_argument("--record", action="store_true", help="save the path, command and ground heights the policy gets, 5 times a second, in runs/record.jsonl")
+ap.add_argument("--record-all", metavar="FILE", help="for finding faults: save every policy step (50 a second), with speeds and motor targets, in runs/FILE")
+ap.add_argument("--clip", metavar="NAME", help="save a picture of every frame (20 per second of sim time) and the robot's place in runs/clips/NAME; scripts/make_clips.sh makes videos")
+ap.add_argument("--camera", type=float, nargs=3, default=[-1.2, -2.6, 1.3], help="with --shots or --clip: where the camera is, seen from the robot (m)")
+ap.add_argument("--payload", type=float, default=0.0, metavar="KG", help="for testing: a small box of this weight, fixed in the gripper")
+ap.add_argument("--policy", type=Path, help="another policy.npz than go2_policy.FILE")
 args, _ = ap.parse_known_args()
 app = SimulationApp({"headless": args.headless, "width": 1280, "height": 720, "multi_gpu": False})
 
@@ -50,12 +56,13 @@ from tf2_msgs.msg import TFMessage  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-from go2_policy import LEGS, STAND, Go2Policy, rotation, torque  # noqa: E402
+from go2_policy import FILE, LEGS, STAND, Go2Policy, rotation, torque  # noqa: E402
 from ground_rays import ground_height, hide_edges  # noqa: E402
 
 ROBOT = "/World/robot/go2/"
 BODY = ROBOT + "base"
 FOLDED = {"Joint2": -1.5, "Joint3": 1.5}       # arm joints that are not at 0 when folded (as in build_robot.py)
+ARM_SPEED, GRIPPER_SPEED = 0.5, 0.02           # rad/s, m/s
 LIMIT = np.array([1.0, 0.4, 0.5], np.float32)  # vx, vy (m/s), turn (rad/s). With the arm on it can fall when turning at 0.8 or more
 PHYSICS_DT, FRAME_DT = 1 / 200, 1 / 20         # physics step, sim time per rendered frame
 CAM_EVERY = 4                                  # one image every 4 frames = 5 Hz
@@ -97,7 +104,9 @@ class Bridge:
         rclpy.init()
         self.node = rclpy.create_node("go2_sim")
         self.cmd, self.cmd_time = np.zeros(3, np.float32), -1e9
+        self.arm = {}                              # wanted arm positions, by joint name
         self.node.create_subscription(Twist, "cmd_vel", self.on_cmd, 10)
+        self.node.create_subscription(JointState, "arm_command", self.on_arm, 10)
         self.clock = self.node.create_publisher(Clock, "clock", 10)
         self.odom = self.node.create_publisher(Odometry, "odom", 10)
         self.tf = self.node.create_publisher(TFMessage, "tf", 10)
@@ -106,6 +115,12 @@ class Bridge:
     def on_cmd(self, m):
         self.cmd = np.clip(np.array([m.linear.x, m.linear.y, m.angular.z], np.float32), -LIMIT, LIMIT)
         self.cmd_time = time.time()
+
+    def on_arm(self, m):
+        known = {n: p for n, p in zip(m.name, m.position) if n.startswith("Joint") and math.isfinite(p)}
+        if len(known) < len(m.name) or len(m.name) != len(m.position):
+            print("[sim] /arm_command: ignored names or positions that are not the arm's:", list(m.name), flush=True)
+        self.arm.update(known)
 
     def command(self):
         if time.time() - self.cmd_time > 0.5:
@@ -143,8 +158,9 @@ class Robot:
 
     def __init__(self, bridge):
         self.bridge, self.art, self.n, self.fell = bridge, None, 0, False
-        self.policy, self.target, self.seen = Go2Policy(1, self.look), STAND[None].copy(), None
+        self.policy, self.target, self.seen = Go2Policy(1, self.look, args.policy or FILE), STAND[None].copy(), None
         self.record = open(ROOT / "runs/record.jsonl", "w") if args.record else None
+        self.record_all = open(ROOT / "runs" / args.record_all, "w") if args.record_all else None
 
     def look(self, x, y, z):
         self.seen = hide_edges(ground_height(x, y, z))
@@ -167,6 +183,9 @@ class Robot:
         art.set_root_velocities(wp.zeros((1, 6), dtype=wp.float32, device=dev), self.index)
         art.set_dof_positions(wp.array(q, dtype=wp.float32, device=dev), self.index)
         art.set_dof_velocities(wp.zeros(q.shape, dtype=wp.float32, device=dev), self.index)
+        self.arm_ids = [i for i, name in enumerate(self.names) if name.startswith("Joint")]
+        self.limits, self.hold = art.get_dof_limits().numpy()[0], q.copy()       # hold: where the motors keep each joint
+        art.set_dof_position_targets(wp.array(q, dtype=wp.float32, device=dev), self.index)
         self.art = art
         print(f"[sim] robot ready: {len(self.names)} joints, {art.get_masses().numpy().sum():.1f} kg, physics on {dev}", flush=True)
         return True
@@ -191,7 +210,14 @@ class Robot:
             root, vel = art.get_root_transforms().numpy(), art.get_root_velocities().numpy()
             R = rotation(root[:, 3:7])[0]
             if self.n >= 100:  # hold the standing pose for the first 0.5 s
-                self.target = self.policy.act(root, vel, q[:, self.legs], qd[:, self.legs], self.bridge.command()[None])
+                cmd = self.bridge.command()
+                self.target = self.policy.act(root, vel, q[:, self.legs], qd[:, self.legs], cmd[None])
+                if self.record_all:
+                    g = self.seen[0]
+                    self.record_all.write(json.dumps({
+                        "t": self.n * PHYSICS_DT, "wall": time.time(), "cmd": cmd.tolist(), "pose": root[0].tolist(), "vel": vel[0].tolist(),
+                        "q": q[0].tolist(), "qd": qd[0].tolist(), "target": self.target[0].tolist(), "ground": [float(g.min()), float(g.max())]}) + "\n")
+                    self.record_all.flush()
             if self.record and self.seen is not None and self.n % 40 == 0:
                 self.record.write(json.dumps({"t": self.n * PHYSICS_DT, "pose": root[0].tolist(), "cmd": self.bridge.command().tolist(),
                                               "q": q[0, self.legs].tolist(), "seen": self.seen[0].round(3).tolist()}) + "\n")
@@ -202,6 +228,13 @@ class Robot:
             if fell and not self.fell:
                 print("[sim] ROBOT FELL: stop and restart", flush=True)
             self.fell = fell
+        if self.bridge.arm and self.n % 4 == 0:
+            for i in self.arm_ids:
+                name = self.names[i]
+                if name in self.bridge.arm:
+                    step = (GRIPPER_SPEED if name.startswith("Joint7") else ARM_SPEED) * 4 * PHYSICS_DT
+                    self.hold[0, i] += np.clip(np.clip(self.bridge.arm[name], *self.limits[i]) - self.hold[0, i], -step, step)
+            art.set_dof_position_targets(wp.array(self.hold, dtype=wp.float32, device=self.device), self.index)
         tau = np.zeros((1, len(self.names)), np.float32)
         tau[:, self.legs] = torque(self.target, q[:, self.legs], qd[:, self.legs])
         art.set_dof_actuation_forces(wp.array(tau, dtype=wp.float32, device=self.device), self.index)
@@ -212,6 +245,29 @@ from pxr import UsdGeom  # noqa: E402
 at = UsdGeom.XformCache().GetLocalToWorldTransform(omni.usd.get_context().get_stage().GetPrimAtPath(BODY))
 turn = at.ExtractRotationQuat()
 START = np.array([[*at.ExtractTranslation(), *turn.GetImaginary(), turn.GetReal()]], np.float32)
+if args.payload:                               # the box's weight becomes part of the hand; the green box is only for looks
+    from pxr import Gf, UsdPhysics
+    stage = omni.usd.get_context().get_stage()
+    m, at = UsdPhysics.MassAPI(stage.GetPrimAtPath(ROBOT + "arm_Link6")), np.array([0, 0, 0.095])
+    kg, c, axes = m.GetMassAttr().Get(), np.array(m.GetCenterOfMassAttr().Get(), float), m.GetPrincipalAxesAttr().Get()
+    P = np.array(Gf.Matrix3d(Gf.Quatd(axes))).T
+    both, size = kg + args.payload, np.array([0.08, 0.05, 0.08])
+    com = (kg * c + args.payload * at) / both
+    shift = lambda mass, d: mass * (d @ d * np.eye(3) - np.outer(d, d))
+    inertia = P @ np.diag(np.array(m.GetDiagonalInertiaAttr().Get(), float)) @ P.T + shift(kg, c - com) \
+        + args.payload / 12 * np.diag((size**2).sum() - size**2) + shift(args.payload, at - com)
+    w, V = np.linalg.eigh(inertia)
+    if np.linalg.det(V) < 0:
+        V[:, 0] *= -1
+    m.GetMassAttr().Set(float(both))
+    m.GetCenterOfMassAttr().Set(Gf.Vec3f(*map(float, com)))
+    m.GetDiagonalInertiaAttr().Set(Gf.Vec3f(*map(float, w)))
+    m.GetPrincipalAxesAttr().Set(Gf.Quatf(Gf.Matrix3d(*V.T.ravel().tolist()).ExtractRotation().GetQuat()))
+    held = UsdGeom.Cube.Define(stage, ROBOT + "arm_Link6/held_box")
+    held.CreateSizeAttr(1.0)
+    held.AddTranslateOp().Set(Gf.Vec3d(*at.tolist()))
+    held.AddScaleOp().Set(Gf.Vec3f(*size.tolist()))
+    held.CreateDisplayColorAttr([Gf.Vec3f(0.05, 0.6, 0.1)])
 camera_graph()
 bridge = Bridge()
 robot = Robot(bridge)
@@ -219,12 +275,14 @@ carb.settings.get_settings().set("/persistent/simulation/minFrameRate", 4)  # al
 SimulationManager.setup_simulation(dt=PHYSICS_DT)
 callback = SimulationManager.register_callback(robot.step, event=SimulationEvent.PHYSICS_PRE_STEP)
 RenderingManager.set_dt(FRAME_DT)
-if args.shots:
+if args.shots or args.clip:
     from omni.kit.viewport.utility import capture_viewport_to_file, get_active_viewport
     from pxr import Gf
-    (ROOT / "runs/shots").mkdir(parents=True, exist_ok=True)
-    for old in (ROOT / "runs/shots").glob("shot_*.png"):
+    folder = ROOT / "runs/clips" / args.clip if args.clip else ROOT / "runs/shots"
+    folder.mkdir(parents=True, exist_ok=True)
+    for old in folder.glob("shot_*.png"):
         old.unlink()
+    places, every = open(folder / "places.csv", "w"), round(FRAME_DT / PHYSICS_DT) if args.clip else 800
     chase = UsdGeom.Camera.Define(omni.usd.get_context().get_stage(), "/World/chase_cam")
     chase.CreateFocalLengthAttr(16.0)
     chase_pose, shot = chase.AddTransformOp(), 0
@@ -235,11 +293,12 @@ try:
     while app.is_running() and rclpy.ok():
         rclpy.spin_once(bridge.node, timeout_sec=0)
         app.update()
-        if args.shots and robot.art is not None:
+        if (args.shots or args.clip) and robot.art is not None:
             x, y, z = robot.art.get_root_transforms().numpy()[0, :3].tolist()
-            chase_pose.Set(Gf.Matrix4d().SetLookAt(Gf.Vec3d(x - 1.2, y - 2.6, z + 1.3), Gf.Vec3d(x, y, z), Gf.Vec3d(0, 0, 1)).GetInverse())
-            if robot.n >= shot * 800:
-                capture_viewport_to_file(get_active_viewport(), str(ROOT / f"runs/shots/shot_{shot:03d}.png"))
+            chase_pose.Set(Gf.Matrix4d().SetLookAt(Gf.Vec3d(x + args.camera[0], y + args.camera[1], z + args.camera[2]), Gf.Vec3d(x, y, z), Gf.Vec3d(0, 0, 1)).GetInverse())
+            if robot.n >= shot * every:
+                capture_viewport_to_file(get_active_viewport(), str(folder / f"shot_{shot:05d}.png"))
+                print(shot, round(robot.n * PHYSICS_DT, 2), round(x, 3), round(y, 3), round(z, 3), sep=",", file=places, flush=True)
                 shot += 1
 except KeyboardInterrupt:
     pass

@@ -1,6 +1,6 @@
 # Go2 with a D1 arm in Isaac Sim
 
-Goal: a typed command makes the robot fetch a box from a shelf. Full plan: `quadruped-vlm-brain-project.md`.
+Goal: a typed command makes the robot fetch a box from a shelf. Where it stands and what comes next: `Status.md`.
 
 | File | What it does |
 |---|---|
@@ -8,13 +8,15 @@ Goal: a typed command makes the robot fetch a box from a shelf. Full plan: `quad
 | `scripts/fetch_assets.py` | Downloads the NVIDIA pieces into `assets/nvidia/` |
 | `scripts/draw_plan.py` | Draws the 2D plan of both floors (`runs/plan.png`) and checks the robot has room at every place |
 | `scripts/build_robot.py` | Builds `worlds/go2_d1.usd`: NVIDIA's Go2 with the D1 arm fixed on its back, folded |
-| `scripts/build_world.py` | Builds `worlds/warehouse.usda`: hall, upper floor, stairs, racks, boxes, robot |
+| `scripts/build_world.py` | Builds `worlds/warehouse.usda`: hall, upper floor, ramp (or stairs), racks, boxes, robot |
 | `scripts/render_views.py` | Saves five pictures of the scene to `runs/view_*.png` |
 | `run.sh`, `scripts/run_sim.py` | Runs the simulator with the walking policy and the ROS 2 bridge |
 | `scripts/go2_policy.py` | The walking policy: what goes in, what comes out, the motor model |
 | `scripts/ground_rays.py` | Measures the ground height around the robot, for the policy |
 | `scripts/check_ros.py` | Pass/fail test: stand, walk, turn, stop, camera |
-| `scripts/climb_test.py` | Pass/fail test: from home up the stairs to the upper floor and back |
+| `scripts/climb_test.py` | Pass/fail test: from home up the ramp to the upper floor and back, turning in curves |
+| `scripts/arm_test.py` | Pass/fail test: 10 arm poses while the robot stands |
+| `training/` | Continues the training of the walking policy; results in `Status.md` |
 | `scripts/go2_stair_test.py` | Many robots at once on test stairs or turning on the spot, to measure how reliable walking is |
 | `scripts/stair_test.py`, `scripts/stair_policy.py` | Old: the same for Spot, which could not climb these stairs |
 
@@ -22,7 +24,8 @@ Goal: a typed command makes the robot fetch a box from a shelf. Full plan: `quad
     ./run.sh                                             # terminal 1 (--record saves the path and what the policy sees)
     ros2 run teleop_twist_keyboard teleop_twist_keyboard # terminal 2: drive with the keyboard
     /usr/bin/python3 scripts/check_ros.py                # or: run the driving test
-    /usr/bin/python3 scripts/climb_test.py               # or: up the stairs and back
+    /usr/bin/python3 scripts/climb_test.py               # or: up the ramp and back (--trips 5)
+    /usr/bin/python3 scripts/arm_test.py                 # or: move the arm through 10 poses while the robot stands
 
 After editing `config/layout.yaml`:
 
@@ -30,10 +33,9 @@ After editing `config/layout.yaml`:
     ~/husky_isaac_terrain/.venv/bin/python scripts/build_world.py
 
 ## Not working yet
-- **Several round trips in a row.** `climb_test.py` did two full round trips, then the robot fell on the flat floor at the foot of
-  the stairs while turning left on the spot (it also tipped to 47 degrees there on trip 2). Cause unknown: `go2_stair_test.py` with
-  the same 8 s turn is 48/48. Recording: `runs/record_foot_fall.jsonl`. Turning on the landing was clean 8/8 in that run.
-  `check_ros.py` also failed 2 of 5 checks afterwards (tilt 27.8 degrees, still sliding after the stop) around a left turn near home, so it is not the place.
+- **Turning on the spot.** With the arm on, the robot sometimes falls after it: 11 of 64 in `go2_stair_test.py`. Turn while walking instead:
+  64 of 64 stayed up. `climb_test.py` does that and passes 5 round trips over the ramp. `check_ros.py` still turns on the spot and can fail.
+- **The staircase** (`stairs: kind: stairs` in `config/layout.yaml`): 5 round trips and 2 falls, both while turning on the landing.
 - **Navigation.** `launch/nav.launch.py`, `scripts/map_node.py`, `scripts/go_to.py`, `config/locations.yaml` and
   `worlds/obstacles.yaml` still describe the old single-aisle scene. Don't launch them in this building.
 
@@ -43,6 +45,9 @@ After editing `config/layout.yaml`:
   right turns and swings wide in fast ones.
 - Drops, railings and walls around the robot are hidden from the policy (`hide_edges` in `ground_rays.py`): it never saw them in
   training and got stuck or fell on the stairs and the landing. So it does not avoid edges: whoever steers it has to.
+- The arm is light-duty: Unitree gives 0.5 kg. Calculated for our model (3.3 Nm shoulder, motor weights estimated): about 0.6 kg with the gripper
+  36 cm forward, 0.2 kg stretched out level. Tested in the simulator with the weight fixed in the gripper: 0.3 kg holds in all normal poses, 0.6 kg does not.
+  The gripper opens at most 7.8 cm. The arm can also pass through itself and the robot, because collisions between the robot's own parts are off.
 - The policy is told the exact ground height around the robot, and `/odom` is the exact position. A real robot has neither.
 
 ## Versions

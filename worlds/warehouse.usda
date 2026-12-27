@@ -835,7 +835,7 @@ def Xform "World"
             uniform token purpose = "guide"
             double size = 1
             float3 xformOp:scale = (0.2, 2.8, 0.85)
-            double3 xformOp:translate = (-5.65, 5.5, 2.225)
+            double3 xformOp:translate = (-6.65, 5.5, 2.075)
             uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
         }
 
@@ -846,7 +846,7 @@ def Xform "World"
             uniform token purpose = "guide"
             double size = 1
             float3 xformOp:scale = (2.6, 0.1, 0.85)
-            double3 xformOp:translate = (-4.45, 4.1, 2.225)
+            double3 xformOp:translate = (-5.45, 4.1, 2.075)
             uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
         }
 
@@ -856,8 +856,8 @@ def Xform "World"
         {
             uniform token purpose = "guide"
             double size = 1
-            float3 xformOp:scale = (3, 0.1, 0.85)
-            double3 xformOp:translate = (-4.25, 6.9, 2.225)
+            float3 xformOp:scale = (2.6, 0.1, 0.85)
+            double3 xformOp:translate = (-5.45, 6.9, 2.075)
             uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
         }
 
@@ -903,6 +903,54 @@ def Xform "World"
             float3 xformOp:scale = (7.3, 0.2, 0.85)
             double3 xformOp:translate = (4.9, 16.05, 3.7249999999999996)
             uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Mesh "ramp_flight_1a" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            uniform token physics:approximation = "convexHull"
+            point3f[] points = [(-4.15, 4.04, 1.5), (1.25, 4.04, -0.15), (1.25, 4.04, 0.85), (-4.15, 4.04, 2.5), (-4.15, 4.1, 1.5), (1.25, 4.1, -0.15), (1.25, 4.1, 0.85), (-4.15, 4.1, 2.5)]
+            uniform token purpose = "guide"
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "ramp_flight_1b" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            uniform token physics:approximation = "convexHull"
+            point3f[] points = [(-4.15, 5.4, 1.5), (1.25, 5.4, -0.15), (1.25, 5.4, 0.85), (-4.15, 5.4, 2.5), (-4.15, 5.46, 1.5), (1.25, 5.46, -0.15), (1.25, 5.46, 0.85), (-4.15, 5.46, 2.5)]
+            uniform token purpose = "guide"
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "ramp_flight_2a" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            uniform token physics:approximation = "convexHull"
+            point3f[] points = [(-4.15, 5.54, 1.5), (1.25, 5.54, 3.15), (1.25, 5.54, 4.15), (-4.15, 5.54, 2.5), (-4.15, 5.6, 1.5), (1.25, 5.6, 3.15), (1.25, 5.6, 4.15), (-4.15, 5.6, 2.5)]
+            uniform token purpose = "guide"
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "ramp_flight_2b" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            uniform token physics:approximation = "convexHull"
+            point3f[] points = [(-4.15, 6.9, 1.5), (1.25, 6.9, 3.15), (1.25, 6.9, 4.15), (-4.15, 6.9, 2.5), (-4.15, 6.96, 1.5), (1.25, 6.96, 3.15), (1.25, 6.96, 4.15), (-4.15, 6.96, 2.5)]
+            uniform token purpose = "guide"
+            uniform token subdivisionScheme = "none"
         }
     }
 
@@ -2338,7 +2386,7 @@ def Xform "World"
         {
             float xformOp:rotateZ = 0
             float3 xformOp:scale = (0.01, 0.003768506, 0.0071583516)
-            double3 xformOp:translate = (-1.9000000000000004, 5.5, -1.4999999999999998)
+            double3 xformOp:translate = (-2.9000000000000004, 5.5, -1.65)
             uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ", "xformOp:scale"]
 
             def Xform "a" (
@@ -2687,7 +2735,7 @@ def Xform "World"
         {
             float xformOp:rotateZ = 0
             float3 xformOp:scale = (0.003499327, 0.01, 0.0071583516)
-            double3 xformOp:translate = (-4.45, 7.85, -1.4999999999999998)
+            double3 xformOp:translate = (-5.45, 7.85, -1.65)
             uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ", "xformOp:scale"]
 
             def Xform "a" (
@@ -3035,8 +3083,8 @@ def Xform "World"
         def Xform "rail4"
         {
             float xformOp:rotateZ = 0
-            float3 xformOp:scale = (0.004037685, 0.01, 0.0071583516)
-            double3 xformOp:translate = (-4.25, 10.65, -1.4999999999999998)
+            float3 xformOp:scale = (0.003499327, 0.01, 0.0071583516)
+            double3 xformOp:translate = (-5.45, 10.65, -1.65)
             uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ", "xformOp:scale"]
 
             def Xform "a" (
@@ -3382,46 +3430,398 @@ def Xform "World"
         }
     }
 
-    def Xform "stairs"
+    def "stairs"
     {
-        float xformOp:rotateZ = 0
-        float3 xformOp:scale = (1, 1, 1)
-        double3 xformOp:translate = (1.25, 4, 0)
-        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ", "xformOp:scale"]
-
-        def Xform "a" (
-            prepend references = @../assets/nvidia/Isaac/Environments/Office/Props/SM_StairsSmall.usd@
+        def Mesh "flight_1" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "PhysicsMeshCollisionAPI", "MaterialBindingAPI"]
         )
         {
-            over "SM_StairsSmall"
-            {
-                over "Section0" (
-                    prepend apiSchemas = ["MaterialBindingAPI"]
-                )
-                {
-                    rel material:binding = </World/looks/steel> (
-                        bindMaterialAs = "strongerThanDescendants"
-                    )
-                }
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/steel> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            uniform token physics:approximation = "convexHull"
+            point3f[] points = [(-4.15, 4.1, 1.5), (1.25, 4.1, -0.15), (1.25, 4.1, 0), (-4.15, 4.1, 1.65), (-4.15, 5.4, 1.5), (1.25, 5.4, -0.15), (1.25, 5.4, 0), (-4.15, 5.4, 1.65)]
+            uniform token subdivisionScheme = "none"
+        }
 
-                over "Section1" (
-                    prepend apiSchemas = ["MaterialBindingAPI"]
-                )
-                {
-                    rel material:binding = </World/looks/steel> (
-                        bindMaterialAs = "strongerThanDescendants"
-                    )
-                }
+        def Mesh "railing_flight_1a_top" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/rail_yellow> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            point3f[] points = [(-4.15, 4.05, 2.46), (1.25, 4.05, 0.81), (1.25, 4.05, 0.85), (-4.15, 4.05, 2.5), (-4.15, 4.09, 2.46), (1.25, 4.09, 0.81), (1.25, 4.09, 0.85), (-4.15, 4.09, 2.5)]
+            uniform token subdivisionScheme = "none"
+        }
 
-                over "Section2" (
-                    prepend apiSchemas = ["MaterialBindingAPI"]
-                )
-                {
-                    rel material:binding = </World/looks/steel> (
-                        bindMaterialAs = "strongerThanDescendants"
-                    )
-                }
-            }
+        def Mesh "railing_flight_1a_middle" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/rail_yellow> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            point3f[] points = [(-4.15, 4.05, 2.06), (1.25, 4.05, 0.41), (1.25, 4.05, 0.45), (-4.15, 4.05, 2.1), (-4.15, 4.09, 2.06), (1.25, 4.09, 0.41), (1.25, 4.09, 0.45), (-4.15, 4.09, 2.1)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "railing_flight_1a_post0" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/rail_yellow> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            point3f[] points = [(-4.12, 4.05, 1.4908333), (-4.08, 4.05, 1.4786111), (-4.08, 4.05, 2.478611), (-4.12, 4.05, 2.4908333), (-4.12, 4.09, 1.4908333), (-4.08, 4.09, 1.4786111), (-4.08, 4.09, 2.478611), (-4.12, 4.09, 2.4908333)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "railing_flight_1a_post1" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/rail_yellow> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            point3f[] points = [(-2.795, 4.05, 1.0859722), (-2.755, 4.05, 1.07375), (-2.755, 4.05, 2.07375), (-2.795, 4.05, 2.0859723), (-2.795, 4.09, 1.0859722), (-2.755, 4.09, 1.07375), (-2.755, 4.09, 2.07375), (-2.795, 4.09, 2.0859723)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "railing_flight_1a_post2" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/rail_yellow> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            point3f[] points = [(-1.47, 4.05, 0.6811111), (-1.43, 4.05, 0.66888887), (-1.43, 4.05, 1.6688889), (-1.47, 4.05, 1.6811111), (-1.47, 4.09, 0.6811111), (-1.43, 4.09, 0.66888887), (-1.43, 4.09, 1.6688889), (-1.47, 4.09, 1.6811111)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "railing_flight_1a_post3" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/rail_yellow> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            point3f[] points = [(-0.145, 4.05, 0.27625), (-0.105, 4.05, 0.26402777), (-0.105, 4.05, 1.2640278), (-0.145, 4.05, 1.27625), (-0.145, 4.09, 0.27625), (-0.105, 4.09, 0.26402777), (-0.105, 4.09, 1.2640278), (-0.145, 4.09, 1.27625)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "railing_flight_1a_post4" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/rail_yellow> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            point3f[] points = [(1.18, 4.05, -0.12861112), (1.22, 4.05, -0.14083333), (1.22, 4.05, 0.8591667), (1.18, 4.05, 0.8713889), (1.18, 4.09, -0.12861112), (1.22, 4.09, -0.14083333), (1.22, 4.09, 0.8591667), (1.18, 4.09, 0.8713889)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "railing_flight_1b_top" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/rail_yellow> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            point3f[] points = [(-4.15, 5.41, 2.46), (1.25, 5.41, 0.81), (1.25, 5.41, 0.85), (-4.15, 5.41, 2.5), (-4.15, 5.45, 2.46), (1.25, 5.45, 0.81), (1.25, 5.45, 0.85), (-4.15, 5.45, 2.5)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "railing_flight_1b_middle" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/rail_yellow> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            point3f[] points = [(-4.15, 5.41, 2.06), (1.25, 5.41, 0.41), (1.25, 5.41, 0.45), (-4.15, 5.41, 2.1), (-4.15, 5.45, 2.06), (1.25, 5.45, 0.41), (1.25, 5.45, 0.45), (-4.15, 5.45, 2.1)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "railing_flight_1b_post0" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/rail_yellow> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            point3f[] points = [(-4.12, 5.41, 1.4908333), (-4.08, 5.41, 1.4786111), (-4.08, 5.41, 2.478611), (-4.12, 5.41, 2.4908333), (-4.12, 5.45, 1.4908333), (-4.08, 5.45, 1.4786111), (-4.08, 5.45, 2.478611), (-4.12, 5.45, 2.4908333)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "railing_flight_1b_post1" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/rail_yellow> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            point3f[] points = [(-2.795, 5.41, 1.0859722), (-2.755, 5.41, 1.07375), (-2.755, 5.41, 2.07375), (-2.795, 5.41, 2.0859723), (-2.795, 5.45, 1.0859722), (-2.755, 5.45, 1.07375), (-2.755, 5.45, 2.07375), (-2.795, 5.45, 2.0859723)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "railing_flight_1b_post2" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/rail_yellow> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            point3f[] points = [(-1.47, 5.41, 0.6811111), (-1.43, 5.41, 0.66888887), (-1.43, 5.41, 1.6688889), (-1.47, 5.41, 1.6811111), (-1.47, 5.45, 0.6811111), (-1.43, 5.45, 0.66888887), (-1.43, 5.45, 1.6688889), (-1.47, 5.45, 1.6811111)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "railing_flight_1b_post3" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/rail_yellow> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            point3f[] points = [(-0.145, 5.41, 0.27625), (-0.105, 5.41, 0.26402777), (-0.105, 5.41, 1.2640278), (-0.145, 5.41, 1.27625), (-0.145, 5.45, 0.27625), (-0.105, 5.45, 0.26402777), (-0.105, 5.45, 1.2640278), (-0.145, 5.45, 1.27625)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "railing_flight_1b_post4" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/rail_yellow> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            point3f[] points = [(1.18, 5.41, -0.12861112), (1.22, 5.41, -0.14083333), (1.22, 5.41, 0.8591667), (1.18, 5.41, 0.8713889), (1.18, 5.45, -0.12861112), (1.22, 5.45, -0.14083333), (1.22, 5.45, 0.8591667), (1.18, 5.45, 0.8713889)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "flight_2" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "PhysicsMeshCollisionAPI", "MaterialBindingAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/steel> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            uniform token physics:approximation = "convexHull"
+            point3f[] points = [(-4.15, 5.6, 1.5), (1.25, 5.6, 3.15), (1.25, 5.6, 3.3), (-4.15, 5.6, 1.65), (-4.15, 6.9, 1.5), (1.25, 6.9, 3.15), (1.25, 6.9, 3.3), (-4.15, 6.9, 1.65)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "railing_flight_2a_top" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/rail_yellow> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            point3f[] points = [(-4.15, 5.55, 2.46), (1.25, 5.55, 4.11), (1.25, 5.55, 4.15), (-4.15, 5.55, 2.5), (-4.15, 5.59, 2.46), (1.25, 5.59, 4.11), (1.25, 5.59, 4.15), (-4.15, 5.59, 2.5)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "railing_flight_2a_middle" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/rail_yellow> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            point3f[] points = [(-4.15, 5.55, 2.06), (1.25, 5.55, 3.71), (1.25, 5.55, 3.75), (-4.15, 5.55, 2.1), (-4.15, 5.59, 2.06), (1.25, 5.59, 3.71), (1.25, 5.59, 3.75), (-4.15, 5.59, 2.1)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "railing_flight_2a_post0" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/rail_yellow> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            point3f[] points = [(-4.12, 5.55, 1.5091667), (-4.08, 5.55, 1.5213889), (-4.08, 5.55, 2.521389), (-4.12, 5.55, 2.5091667), (-4.12, 5.59, 1.5091667), (-4.08, 5.59, 1.5213889), (-4.08, 5.59, 2.521389), (-4.12, 5.59, 2.5091667)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "railing_flight_2a_post1" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/rail_yellow> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            point3f[] points = [(-2.795, 5.55, 1.9140278), (-2.755, 5.55, 1.92625), (-2.755, 5.55, 2.92625), (-2.795, 5.55, 2.9140277), (-2.795, 5.59, 1.9140278), (-2.755, 5.59, 1.92625), (-2.755, 5.59, 2.92625), (-2.795, 5.59, 2.9140277)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "railing_flight_2a_post2" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/rail_yellow> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            point3f[] points = [(-1.47, 5.55, 2.318889), (-1.43, 5.55, 2.3311112), (-1.43, 5.55, 3.3311112), (-1.47, 5.55, 3.318889), (-1.47, 5.59, 2.318889), (-1.43, 5.59, 2.3311112), (-1.43, 5.59, 3.3311112), (-1.47, 5.59, 3.318889)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "railing_flight_2a_post3" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/rail_yellow> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            point3f[] points = [(-0.145, 5.55, 2.72375), (-0.105, 5.55, 2.7359722), (-0.105, 5.55, 3.7359722), (-0.145, 5.55, 3.72375), (-0.145, 5.59, 2.72375), (-0.105, 5.59, 2.7359722), (-0.105, 5.59, 3.7359722), (-0.145, 5.59, 3.72375)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "railing_flight_2a_post4" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/rail_yellow> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            point3f[] points = [(1.18, 5.55, 3.128611), (1.22, 5.55, 3.1408334), (1.22, 5.55, 4.1408334), (1.18, 5.55, 4.128611), (1.18, 5.59, 3.128611), (1.22, 5.59, 3.1408334), (1.22, 5.59, 4.1408334), (1.18, 5.59, 4.128611)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "railing_flight_2b_top" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/rail_yellow> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            point3f[] points = [(-4.15, 6.91, 2.46), (1.25, 6.91, 4.11), (1.25, 6.91, 4.15), (-4.15, 6.91, 2.5), (-4.15, 6.95, 2.46), (1.25, 6.95, 4.11), (1.25, 6.95, 4.15), (-4.15, 6.95, 2.5)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "railing_flight_2b_middle" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/rail_yellow> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            point3f[] points = [(-4.15, 6.91, 2.06), (1.25, 6.91, 3.71), (1.25, 6.91, 3.75), (-4.15, 6.91, 2.1), (-4.15, 6.95, 2.06), (1.25, 6.95, 3.71), (1.25, 6.95, 3.75), (-4.15, 6.95, 2.1)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "railing_flight_2b_post0" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/rail_yellow> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            point3f[] points = [(-4.12, 6.91, 1.5091667), (-4.08, 6.91, 1.5213889), (-4.08, 6.91, 2.521389), (-4.12, 6.91, 2.5091667), (-4.12, 6.95, 1.5091667), (-4.08, 6.95, 1.5213889), (-4.08, 6.95, 2.521389), (-4.12, 6.95, 2.5091667)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "railing_flight_2b_post1" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/rail_yellow> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            point3f[] points = [(-2.795, 6.91, 1.9140278), (-2.755, 6.91, 1.92625), (-2.755, 6.91, 2.92625), (-2.795, 6.91, 2.9140277), (-2.795, 6.95, 1.9140278), (-2.755, 6.95, 1.92625), (-2.755, 6.95, 2.92625), (-2.795, 6.95, 2.9140277)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "railing_flight_2b_post2" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/rail_yellow> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            point3f[] points = [(-1.47, 6.91, 2.318889), (-1.43, 6.91, 2.3311112), (-1.43, 6.91, 3.3311112), (-1.47, 6.91, 3.318889), (-1.47, 6.95, 2.318889), (-1.43, 6.95, 2.3311112), (-1.43, 6.95, 3.3311112), (-1.47, 6.95, 3.318889)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "railing_flight_2b_post3" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/rail_yellow> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            point3f[] points = [(-0.145, 6.91, 2.72375), (-0.105, 6.91, 2.7359722), (-0.105, 6.91, 3.7359722), (-0.145, 6.91, 3.72375), (-0.145, 6.95, 2.72375), (-0.105, 6.95, 2.7359722), (-0.105, 6.95, 3.7359722), (-0.145, 6.95, 3.72375)]
+            uniform token subdivisionScheme = "none"
+        }
+
+        def Mesh "railing_flight_2b_post4" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+            int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5, 0, 4, 5, 1, 3, 2, 6, 7, 1, 5, 6, 2, 0, 3, 7, 4]
+            rel material:binding = </World/looks/rail_yellow> (
+                bindMaterialAs = "strongerThanDescendants"
+            )
+            point3f[] points = [(1.18, 6.91, 3.128611), (1.22, 6.91, 3.1408334), (1.22, 6.91, 4.1408334), (1.18, 6.91, 4.128611), (1.18, 6.95, 3.128611), (1.22, 6.95, 3.1408334), (1.22, 6.95, 4.1408334), (1.18, 6.95, 4.128611)]
+            uniform token subdivisionScheme = "none"
         }
     }
 
@@ -3435,8 +3835,8 @@ def Xform "World"
                 bindMaterialAs = "strongerThanDescendants"
             )
             double size = 1
-            float3 xformOp:scale = (1, 2.8, 0.3)
-            double3 xformOp:translate = (-5.25, 5.5, 1.6500000000000001)
+            float3 xformOp:scale = (2.6, 2.8, 0.3)
+            double3 xformOp:translate = (-5.45, 5.5, 1.5)
             uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
         }
 
@@ -3448,8 +3848,8 @@ def Xform "World"
                 bindMaterialAs = "strongerThanDescendants"
             )
             double size = 1
-            float3 xformOp:scale = (0.12, 0.12, 1.5)
-            double3 xformOp:translate = (-5.65, 4.199999999999999, 0.75)
+            float3 xformOp:scale = (0.12, 0.12, 1.35)
+            double3 xformOp:translate = (-6.65, 4.199999999999999, 0.6749999999999999)
             uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
         }
 
@@ -3461,8 +3861,8 @@ def Xform "World"
                 bindMaterialAs = "strongerThanDescendants"
             )
             double size = 1
-            float3 xformOp:scale = (0.12, 0.12, 1.5)
-            double3 xformOp:translate = (-5.65, 6.800000000000001, 0.75)
+            float3 xformOp:scale = (0.12, 0.12, 1.35)
+            double3 xformOp:translate = (-6.65, 6.800000000000001, 0.6749999999999999)
             uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
         }
 
@@ -3474,8 +3874,8 @@ def Xform "World"
                 bindMaterialAs = "strongerThanDescendants"
             )
             double size = 1
-            float3 xformOp:scale = (0.12, 0.12, 1.5)
-            double3 xformOp:translate = (-3.25, 4.199999999999999, 0.75)
+            float3 xformOp:scale = (0.12, 0.12, 1.35)
+            double3 xformOp:translate = (-4.25, 4.199999999999999, 0.6749999999999999)
             uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
         }
 
@@ -3487,8 +3887,8 @@ def Xform "World"
                 bindMaterialAs = "strongerThanDescendants"
             )
             double size = 1
-            float3 xformOp:scale = (0.12, 0.12, 1.5)
-            double3 xformOp:translate = (-2.8499999999999996, 6.800000000000001, 0.75)
+            float3 xformOp:scale = (0.12, 0.12, 1.35)
+            double3 xformOp:translate = (-4.25, 6.800000000000001, 0.6749999999999999)
             uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
         }
     }
@@ -4146,7 +4546,7 @@ def Xform "World"
             )
             float physics:mass = 0.3
             float xformOp:rotateZ = 90
-            float3 xformOp:scale = (0.6, 0.6, 0.8)
+            float3 xformOp:scale = (0.158, 0.4, 0.538)
             double3 xformOp:translate = (7.35, 4.4, 0.705)
             uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ", "xformOp:scale"]
 
@@ -4170,7 +4570,7 @@ def Xform "World"
             )
             float physics:mass = 0.3
             float xformOp:rotateZ = 90
-            float3 xformOp:scale = (0.6, 0.6, 0.8)
+            float3 xformOp:scale = (0.158, 0.4, 0.538)
             double3 xformOp:translate = (7.35, 12.4, 0.705)
             uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ", "xformOp:scale"]
 
@@ -4194,7 +4594,7 @@ def Xform "World"
             )
             float physics:mass = 0.3
             float xformOp:rotateZ = 90
-            float3 xformOp:scale = (0.6, 0.6, 0.8)
+            float3 xformOp:scale = (0.158, 0.4, 0.538)
             double3 xformOp:translate = (7.35, 8.4, 4.005)
             uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ", "xformOp:scale"]
 
@@ -4218,7 +4618,7 @@ def Xform "World"
             )
             float physics:mass = 0.3
             float xformOp:rotateZ = 90
-            float3 xformOp:scale = (0.6, 0.6, 0.8)
+            float3 xformOp:scale = (0.158, 0.4, 0.538)
             double3 xformOp:translate = (7.35, 12.4, 4.005)
             uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ", "xformOp:scale"]
 

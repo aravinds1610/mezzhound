@@ -1,7 +1,7 @@
 # No stated licence: never publish
 assets/policies/
 assets/d1_arm/
-worlds/go2_d1.usd
+worlds/go2_d1*.usd
 
 # NVIDIA assets (1.1 GB): download with scripts/fetch_assets.py
 assets/nvidia/
@@ -15,3 +15,7 @@ runs/
 __pycache__/
 *.pyc
 .env
+
+# Training environment (Isaac Sim 5.1, Isaac Lab 2.3.2, the authors' unlicensed code) and trained models
+training/env62/
+training/runs/
