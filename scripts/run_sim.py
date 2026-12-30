@@ -4,6 +4,7 @@ ROS 2 in:   /cmd_vel       geometry_msgs/Twist  (stops if nothing arrives for 0.
             /arm_command   sensor_msgs/JointState  names and wanted positions (rad; Joint7_1, Joint7_2: m). Moves there at a calm speed
 ROS 2 out:  /clock, /odom, /tf (odom -> base_link), /joint_states      50 Hz, sim time
             /front_cam/image_raw, /front_cam/camera_info               5 Hz
+            /points, /tf_static (base_link -> lidar)                   10 Hz, only with --lidar
 /odom is the simulator's true pose, so nothing drifts yet.
 
 The walking policy and motor model are in go2_policy.py. The arm starts folded; its motors hold it wherever it was sent.
@@ -27,6 +28,7 @@ ap.add_argument("--record-all", metavar="FILE", help="for finding faults: save e
 ap.add_argument("--clip", metavar="NAME", help="save a picture of every frame (20 per second of sim time) and the robot's place in runs/clips/NAME; scripts/make_clips.sh makes videos")
 ap.add_argument("--camera", type=float, nargs=3, default=[-1.2, -2.6, 1.3], help="with --shots or --clip: where the camera is, seen from the robot (m)")
 ap.add_argument("--payload", type=float, default=0.0, metavar="KG", help="for testing: a small box of this weight, fixed in the gripper")
+ap.add_argument("--lidar", action="store_true", help="put a 3D lidar (Ouster OS0) on the head and publish /points, for mapping")
 ap.add_argument("--policy", type=Path, help="another policy.npz than go2_policy.FILE")
 args, _ = ap.parse_known_args()
 app = SimulationApp({"headless": args.headless, "width": 1280, "height": 720, "multi_gpu": False})
@@ -49,6 +51,7 @@ from geometry_msgs.msg import TransformStamped, Twist  # noqa: E402
 from isaacsim.core.rendering_manager import RenderingManager  # noqa: E402
 from isaacsim.core.simulation_manager import SimulationEvent, SimulationManager  # noqa: E402
 from nav_msgs.msg import Odometry  # noqa: E402
+from rclpy.qos import DurabilityPolicy, QoSProfile  # noqa: E402
 from rclpy.time import Time  # noqa: E402
 from rosgraph_msgs.msg import Clock  # noqa: E402
 from sensor_msgs.msg import JointState  # noqa: E402
@@ -66,6 +69,7 @@ ARM_SPEED, GRIPPER_SPEED = 0.5, 0.02           # rad/s, m/s
 LIMIT = np.array([1.0, 0.4, 0.5], np.float32)  # vx, vy (m/s), turn (rad/s). With the arm on it can fall when turning at 0.8 or more
 PHYSICS_DT, FRAME_DT = 1 / 200, 1 / 20         # physics step, sim time per rendered frame
 CAM_EVERY = 4                                  # one image every 4 frames = 5 Hz
+LIDAR_AT = (0.24, 0.0, 0.12)                   # foot of the lidar: on the head, seen from the body (m). It adds no weight to the robot
 
 if not omni.usd.get_context().open_stage(str(ROOT / "worlds/warehouse.usda")):
     print("[sim] could not open worlds/warehouse.usda: run scripts/build_world.py first", flush=True)
@@ -97,10 +101,40 @@ def camera_graph():
     })
 
 
+def add_lidar():
+    """Ouster OS0: 128 beams from 45 degrees down to 45 up, 512 directions, 10 turns a second. Every point carries its own time,
+    because the robot moves during a turn. Returns the sensor and where its middle is, seen from the body."""
+    from isaacsim.sensors.experimental.rtx import Lidar, LidarSensor
+    lidar = Lidar.create(f"{BODY}/lidar", usd_path=str(ROOT / "assets/nvidia/Isaac/Sensors/Ouster/OS0/OS0.usd"),
+                         variant="OS0_REV7_128ch10hz512res", translations=[list(LIDAR_AT)])
+    sensor = LidarSensor(lidar, annotators=[])
+    keys = og.Controller.Keys
+    og.Controller.edit({"graph_path": "/World/ROS2_lidar", "evaluator_name": "execution"}, {
+        keys.CREATE_NODES: [
+            ("tick", "omni.graph.action.OnPlaybackTick"),
+            ("once", "isaacsim.core.nodes.OgnIsaacRunOneSimulationFrame"),
+            ("fields", "isaacsim.ros2.bridge.ROS2RtxLidarPointCloudConfig"),
+            ("points", "isaacsim.ros2.bridge.ROS2RtxLidarHelper"),
+        ],
+        keys.SET_VALUES: [
+            ("fields.inputs:outputTimestamp", True),
+            ("points.inputs:type", "point_cloud"), ("points.inputs:topicName", "points"), ("points.inputs:frameId", "lidar"),
+            ("points.inputs:renderProductPath", str(sensor.render_product.GetPath())),
+        ],
+        keys.CONNECT: [("tick.outputs:tick", "once.inputs:execIn"), ("once.outputs:step", "points.inputs:execIn"),
+                       ("fields.outputs:selectedMetadata", "points.inputs:selectedMetadata")],
+    })
+    stage, cache = omni.usd.get_context().get_stage(), UsdGeom.XformCache()
+    place = [cache.GetLocalToWorldTransform(stage.GetPrimAtPath(p)) for p in (lidar.paths[0], BODY)]
+    at = [float(v) for v in (place[0] * place[1].GetInverse()).ExtractTranslation()]
+    print(f"[sim] lidar {[round(v, 3) for v in at]} m from the middle of the body", flush=True)
+    return sensor, at
+
+
 class Bridge:
     """ROS 2 side: receives /cmd_vel, publishes the robot's state."""
 
-    def __init__(self):
+    def __init__(self, lidar_at=None):
         rclpy.init()
         self.node = rclpy.create_node("go2_sim")
         self.cmd, self.cmd_time = np.zeros(3, np.float32), -1e9
@@ -111,6 +145,12 @@ class Bridge:
         self.odom = self.node.create_publisher(Odometry, "odom", 10)
         self.tf = self.node.create_publisher(TFMessage, "tf", 10)
         self.joints = self.node.create_publisher(JointState, "joint_states", 10)
+        if lidar_at:
+            t = TransformStamped()
+            t.header.frame_id, t.child_frame_id = "base_link", "lidar"
+            t.transform.translation.x, t.transform.translation.y, t.transform.translation.z = lidar_at
+            self.fixed = self.node.create_publisher(TFMessage, "tf_static", QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+            self.fixed.publish(TFMessage(transforms=[t]))
 
     def on_cmd(self, m):
         self.cmd = np.clip(np.array([m.linear.x, m.linear.y, m.angular.z], np.float32), -LIMIT, LIMIT)
@@ -269,7 +309,8 @@ if args.payload:                               # the box's weight becomes part o
     held.AddScaleOp().Set(Gf.Vec3f(*size.tolist()))
     held.CreateDisplayColorAttr([Gf.Vec3f(0.05, 0.6, 0.1)])
 camera_graph()
-bridge = Bridge()
+lidar, lidar_at = add_lidar() if args.lidar else (None, None)   # `lidar` is kept: it stops when Python throws it away
+bridge = Bridge(lidar_at)
 robot = Robot(bridge)
 carb.settings.get_settings().set("/persistent/simulation/minFrameRate", 4)  # allow 10 physics steps per frame
 SimulationManager.setup_simulation(dt=PHYSICS_DT)

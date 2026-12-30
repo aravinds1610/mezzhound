@@ -34,7 +34,7 @@ After editing `config/layout.yaml`:
 
 ## Not working yet
 - **Turning on the spot.** With the arm on, the robot sometimes falls after it: 11 of 64 in `go2_stair_test.py`. Turn while walking instead:
-  64 of 64 stayed up. `climb_test.py` does that and passes 5 round trips over the ramp. `check_ros.py` still turns on the spot and can fail.
+  64 of 64 stayed up. `climb_test.py` and `check_ros.py` do that.
 - **The staircase** (`stairs: kind: stairs` in `config/layout.yaml`): 5 round trips and 2 falls, both while turning on the landing.
 - **Navigation.** `launch/nav.launch.py`, `scripts/map_node.py`, `scripts/go_to.py`, `config/locations.yaml` and
   `worlds/obstacles.yaml` still describe the old single-aisle scene. Don't launch them in this building.

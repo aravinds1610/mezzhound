@@ -1,0 +1,16 @@
+# Phase 5a, the "scripted fake brain": both floors, all skills but give_up.
+#   /usr/bin/python3 brain/brain.py --script brain/jobs/demo_script.yaml
+command: "tour both floors"
+calls:
+  - {skill: where_am_i, reason: "find out where the tour starts"}
+  - {skill: go_to, args: {location: dock}, reason: "ground floor, the dock"}
+  - {skill: look, reason: "see the dock"}
+  - {skill: go_to, args: {location: rack_G1}, reason: "ground floor, the rack with the red box"}
+  - {skill: look, reason: "see rack G1"}
+  - {skill: go_to, args: {location: rack_U1}, reason: "over the ramp to the rack with the blue box"}
+  - {skill: look, reason: "see rack U1"}
+  - {skill: report, args: {text: "I have looked at one rack on each floor"}, reason: "tell the person"}
+  - {skill: go_to, args: {location: pallets_upper}, reason: "upper floor, the pallets"}
+  - {skill: go_to, args: {location: home}, reason: "back down the ramp"}
+  - {skill: where_am_i, reason: "check the robot is back"}
+  - {skill: done, args: {summary: "tour of both floors finished"}, reason: "everything visited"}

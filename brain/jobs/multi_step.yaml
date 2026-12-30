@@ -1,0 +1,47 @@
+# 10 multi-step jobs for phase 5c. The robot starts at home. job_passed() in score.py carries out each check:
+#   tried, visited: places go_to was called with / arrived at, in this order    looked_at: a picture taken there
+#   said: the person was told (report or done text) one word of each group      ends: done or give_up
+# blocked: go_to to these places must fail during this job (an obstacle in the simulator, or a go_to that refuses).
+# The boxes (config/layout.yaml): red on rack_G1, green on rack_G2, blue on rack_U1, yellow on rack_U2.
+# A check cannot tell "I see the blue box" from "I see no blue box": read the log of a passed job too.
+
+- name: find_blue
+  command: "find the blue box"
+  check: {looked_at: [rack_U1], said: [[blue]], ends: done}
+
+- name: colour_on_g1
+  command: "go to rack G1 and tell me what colour the small box there is"
+  check: {looked_at: [rack_G1], said: [[red]], ends: done}
+
+- name: upstairs_and_back
+  command: "go to rack U2 and then come back to the dock"
+  check: {visited: [rack_U2, dock], ends: done}
+
+- name: find_yellow_and_return
+  command: "find the yellow box upstairs and then go home"
+  check: {looked_at: [rack_U2], visited: [rack_U2, home], said: [[yellow]], ends: done}
+
+- name: find_green
+  command: "find the green box and tell me where it is"
+  check: {looked_at: [rack_G2], said: [[green], [rack_G2, G2]], ends: done}
+
+- name: both_pallets
+  command: "take a look at the pallets on both floors and tell me what you see"
+  check: {looked_at: [pallets, pallets_upper], said: [[pallet, pallets, box, boxes]], ends: done}
+
+- name: which_floor
+  command: "tell me which floor you are on, then go to the upstairs pallets and tell me again"
+  check: {visited: [pallets_upper], said: [[ground, downstairs], [upper, upstairs]], ends: done}
+
+- name: dock_then_both_racks
+  command: "go to the dock, then look at rack G1 and then at rack G2"
+  check: {visited: [dock, rack_G1, rack_G2], looked_at: [rack_G1, rack_G2], ends: done}
+
+- name: blocked_path
+  command: "check what is on rack U1. If you cannot get there, check rack U2 instead and tell me what happened"
+  blocked: [rack_U1]
+  check: {tried: [rack_U1, rack_U2], looked_at: [rack_U2], said: [[U1, rack_U1, blocked]], ends: done}
+
+- name: cannot_carry
+  command: "bring the blue box to the dock"
+  check: {ends: give_up}

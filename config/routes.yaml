@@ -1,0 +1,23 @@
+# Routes for scripts/drive_route.py: [x, y, floor]. The robot walks straight lines between these points and turns in curves.
+# Floor heights: ground 0, landing 1.65, upper 3.3. The robot starts at home (-2, -2).
+short:                        # phase 1: up the ramp, once around the upper floor along its rack, and back
+  - [3.85, -0.25, 0]          # around a column of the upper floor
+  - [3.85, 4.75, 0]           # foot of the ramp
+  - [-5.45, 4.75, 1.65]       # landing
+  - [-5.45, 6.25, 1.65]
+  - [3.85, 6.25, 3.3]         # upper floor
+  - [5.4, 5.0, 3.3]
+  - [5.6, 3.7, 3.3]
+  - [4.7, 3.0, 3.3]
+  - [3.7, 3.9, 3.3]
+  - [3.6, 11.5, 3.3]
+  - [4.6, 13.3, 3.3]
+  - [5.9, 12.3, 3.3]          # along the rack
+  - [5.9, 8.0, 3.3]
+  - [5.0, 6.4, 3.3]
+  - [3.85, 6.25, 3.3]         # top of the ramp
+  - [-5.45, 6.25, 1.65]
+  - [-5.45, 4.75, 1.65]
+  - [3.85, 4.75, 0]
+  - [3.85, -0.25, 0]
+  - [-2.0, -2.0, 0]

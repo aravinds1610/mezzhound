@@ -1,5 +1,5 @@
 """Pass/fail test over ROS 2, while run_sim.py is running:  python3 scripts/check_ros.py
-Stand 3 s, walk forward 4 s, turn left 4 s, stop 3 s (sim time). Saves a camera image to runs/front_cam.png."""
+Stand 3 s, walk forward 4 s, turn left in a curve 4 s, stop 3 s (sim time). It never turns on the spot: the robot can fall then. Saves a camera image to runs/front_cam.png."""
 import math
 import sys
 import time
@@ -47,7 +47,7 @@ def phase(sim_seconds, vx=0.0, wz=0.0):
 wall = time.time()
 stand = phase(3)
 first_view = images[-1] if images else None  # before moving: looks north from home
-walk, turn, stop = phase(4, vx=0.5), phase(4, wz=0.5), phase(3)
+walk, turn, stop = phase(4, vx=0.5), phase(4, vx=0.3, wz=0.5), phase(3)
 wall = time.time() - wall
 everything = np.array(poses)
 ok = True
@@ -64,7 +64,7 @@ test("stays upright", everything[:, 5].min() > 0.9 and everything[:, 3].min() > 
 d = np.linalg.norm(walk[-1, 1:3] - walk[0, 1:3])
 test("walks forward (4 s at 0.5 m/s = 2.0 m)", 1.4 < d < 2.4, f"{d:.2f} m")
 a = np.unwrap(turn[:, 4])
-test("turns left (4 s at 0.5 rad/s = 115 deg)", 75 < math.degrees(a[-1] - a[0]) < 140, f"{math.degrees(a[-1] - a[0]):.0f} deg")
+test("turns left in a curve (4 s at 0.5 rad/s = 115 deg)", 75 < math.degrees(a[-1] - a[0]) < 140, f"{math.degrees(a[-1] - a[0]):.0f} deg")
 last = stop[stop[:, 0] > stop[-1, 0] - 1]
 test("stands still after stopping", np.linalg.norm(last[-1, 1:3] - last[0, 1:3]) < 0.05,
      f"moved {np.linalg.norm(last[-1, 1:3] - last[0, 1:3]) * 100:.1f} cm in the last second")

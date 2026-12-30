@@ -1,0 +1,20 @@
+Panels:
+  - {Class: rviz_common/Displays, Name: Displays}
+Visualization Manager:
+  Class: ""
+  Displays:
+    - {Class: rviz_default_plugins/PointCloud2, Name: Layered map, Enabled: true, Value: true, Style: Flat Squares, Size (m): 0.05, Color Transformer: RGB8, Position Transformer: XYZ, Alpha: 1, Topic: {Value: /layered_map, Durability Policy: Transient Local, Reliability Policy: Reliable, History Policy: Keep Last, Depth: 1}}
+    - {Class: rviz_default_plugins/Map, Name: Flat map ground, Enabled: true, Value: true, Alpha: 0.35, Color Scheme: map, Draw Behind: false, Topic: {Value: /map_ground, Durability Policy: Transient Local, Reliability Policy: Reliable, History Policy: Keep Last, Depth: 1}, Update Topic: {Value: /map_ground_updates}}
+    - {Class: rviz_default_plugins/Map, Name: Flat map upper, Enabled: true, Value: true, Alpha: 0.35, Color Scheme: map, Draw Behind: false, Topic: {Value: /map_upper, Durability Policy: Transient Local, Reliability Policy: Reliable, History Policy: Keep Last, Depth: 1}, Update Topic: {Value: /map_upper_updates}}
+    - {Class: rviz_default_plugins/PointCloud2, Name: Live lidar, Enabled: false, Value: false, Style: Points, Size (Pixels): 2, Color Transformer: AxisColor, Axis: Z, Position Transformer: XYZ, Topic: {Value: /points, Durability Policy: Volatile, Reliability Policy: Best Effort, History Policy: Keep Last, Depth: 2}}
+    - {Class: rviz_default_plugins/TF, Name: Robot axes, Enabled: true, Value: true, Marker Scale: 1.0, Show Names: false, Show Arrows: false, Show Axes: true, Frames: {All Enabled: false, base_link: {Value: true}}}
+    - {Class: rviz_default_plugins/Marker, Name: Robot, Enabled: true, Value: true, Topic: {Value: /robot_marker, Durability Policy: Transient Local, Reliability Policy: Reliable, History Policy: Keep Last, Depth: 1}}
+    - {Class: rviz_default_plugins/Path, Name: Robot path, Enabled: true, Value: true, Color: 255; 255; 255, Line Style: Billboards, Line Width: 0.04, Topic: {Value: /robot_path, Durability Policy: Transient Local, Reliability Policy: Reliable, History Policy: Keep Last, Depth: 1}}
+  Global Options: {Fixed Frame: map, Frame Rate: 30, Background Color: 20; 23; 28}
+  Tools:
+    - {Class: rviz_default_plugins/MoveCamera}
+    - {Class: rviz_default_plugins/FocusCamera}
+    - {Class: rviz_default_plugins/Measure}
+  Views:
+    Current: {Class: rviz_default_plugins/Orbit, Name: Current View, Distance: 30, Pitch: 0.8, Yaw: 4.3, Focal Point: {X: 0, Y: 3, Z: 1}}
+Window Geometry: {Width: 1600, Height: 1000}

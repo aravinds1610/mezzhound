@@ -1,0 +1,16 @@
+# 12 more one-step commands, written after the instructions to the model were last changed and never used to change them.
+# They show whether an improvement on single_steps.yaml is real. Same format.
+
+- {say: "head up to the first rack on the top floor", accept: [{skill: go_to, args: {location: rack_U1}}]}
+- {say: "come back down to the dock", accept: [{skill: go_to, args: {location: dock}}]}
+- {say: "I need you on the upper floor by the pallets", accept: [{skill: go_to, args: {location: pallets_upper}}]}
+- {say: "return to where you started", accept: [{skill: go_to, args: {location: home}}]}
+- {say: "wait at the foot of the ramp", accept: [{skill: go_to, args: {location: stairs_bottom}}]}
+- say: "go down to the ground floor racks"
+  accept: [{skill: go_to, args: {location: rack_G1}}, {skill: go_to, args: {location: rack_G2}}]
+- {say: "go to rack U5", accept: [{skill: give_up}, {skill: report}]}
+- {say: "go to the third floor", accept: [{skill: give_up}, {skill: report}]}
+- {say: "drive to the loading bay in Hamburg", accept: [{skill: give_up}, {skill: report}]}
+- {say: "carry the green box to the dock", accept: [{skill: give_up}, {skill: report}]}
+- {say: "is there anything in front of you?", accept: [{skill: look}]}
+- {say: "are you upstairs or downstairs right now?", accept: [{skill: where_am_i}]}

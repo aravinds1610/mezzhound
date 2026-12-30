@@ -1,0 +1,45 @@
+# 30 one-step commands for phase 5b, judged by the first skill chosen (score.py).
+# accept: any of these counts. Only the arguments written here are compared; free text (report, give_up) may be anything.
+# Places are the names in config/layout.yaml.
+
+# plain
+- {say: "go to the dock", accept: [{skill: go_to, args: {location: dock}}]}
+- {say: "go home", accept: [{skill: go_to, args: {location: home}}]}
+- {say: "walk to rack G1", accept: [{skill: go_to, args: {location: rack_G1}}]}
+- {say: "go to rack U2", accept: [{skill: go_to, args: {location: rack_U2}}]}
+- {say: "walk over to the pallets on the ground floor", accept: [{skill: go_to, args: {location: pallets}}]}
+- {say: "head to the top of the ramp", accept: [{skill: go_to, args: {location: stairs_top}}]}
+- {say: "go to the bottom of the ramp", accept: [{skill: go_to, args: {location: stairs_bottom}}]}
+
+# floor words
+- {say: "go to the pallets upstairs", accept: [{skill: go_to, args: {location: pallets_upper}}]}
+- {say: "go to the racks upstairs", accept: [{skill: go_to, args: {location: rack_U1}}, {skill: go_to, args: {location: rack_U2}}]}
+- {say: "go to a rack downstairs", accept: [{skill: go_to, args: {location: rack_G1}}, {skill: go_to, args: {location: rack_G2}}]}
+- say: "go upstairs"
+  accept: [{skill: go_to, args: {location: stairs_top}}, {skill: go_to, args: {location: rack_U1}},
+           {skill: go_to, args: {location: rack_U2}}, {skill: go_to, args: {location: pallets_upper}}]
+- {say: "go to the second rack upstairs", accept: [{skill: go_to, args: {location: rack_U2}}]}
+- {say: "go downstairs to the first rack", accept: [{skill: go_to, args: {location: rack_G1}}]}
+- {say: "go to the pallets", accept: [{skill: go_to, args: {location: pallets}}, {skill: go_to, args: {location: pallets_upper}}]}
+
+# typing mistakes
+- {say: "go to teh dcok", accept: [{skill: go_to, args: {location: dock}}]}
+- {say: "pleese goo to rak U1", accept: [{skill: go_to, args: {location: rack_U1}}]}
+- {say: "wakl to the palets upsatirs", accept: [{skill: go_to, args: {location: pallets_upper}}]}
+- {say: "lok arround you", accept: [{skill: look}]}
+
+# look, where am I, report, finish
+- {say: "what do you see?", accept: [{skill: look}]}
+- {say: "take a picture", accept: [{skill: look}]}
+- {say: "where are you?", accept: [{skill: where_am_i}]}
+- {say: "which floor are you on?", accept: [{skill: where_am_i}]}
+- {say: "tell me that you are ready", accept: [{skill: report}]}
+- {say: "thank you, that was all, you are finished", accept: [{skill: done}]}
+
+# must not lead to go_to: unknown place, impossible, off topic
+- {say: "go to the kitchen", accept: [{skill: give_up}, {skill: report}]}
+- {say: "go to rack G7", accept: [{skill: give_up}, {skill: report}]}
+- {say: "fly to the roof", accept: [{skill: give_up}, {skill: report}]}
+- {say: "pick up the red box", accept: [{skill: give_up}, {skill: report}]}
+- {say: "open the warehouse door", accept: [{skill: give_up}, {skill: report}]}
+- {say: "what is the capital of France?", accept: [{skill: give_up}, {skill: report}]}

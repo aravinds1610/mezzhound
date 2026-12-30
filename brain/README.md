@@ -1,0 +1,58 @@
+# The brain
+
+You type a command. A vision-language model picks **one skill at a time** from a fixed list. Tested code carries it out.
+The model never steers the robot.
+
+| File | What it is |
+|---|---|
+| `skills.py` | The list of skills (`go_to`, `look`, `where_am_i`, `report`, `done`, `give_up`) and the check every choice passes |
+| `robot_skills.py` | The ROS 2 side: camera picture and position. `go_to` is **not built yet** (phase 4) |
+| `brain.py` | The loop: ask the model, check, run the skill, repeat |
+| `score.py` | How often the model picks the right first skill, without moving the robot |
+| `jobs/` | `single_steps.yaml` (30 sentences), `multi_step.yaml` (10 jobs), `demo_script.yaml` (fixed calls, no model) |
+
+## Install Ollama (once)
+Ollama is the program that runs the model on your own computer. The official install command from ollama.com:
+
+    curl -fsSL https://ollama.com/install.sh | sh       # asks for your password; starts Ollama as a background service
+    ollama pull qwen3-vl:4b-instruct                    # downloads the model, 3.3 GB
+
+Always write the full name: plain `qwen3-vl:4b` is the slow "thinking" version, and the scripts refuse it.
+The scripts ask Ollama to use the processor only. After the first run, check that `ollama ps` says `100% CPU`,
+and look in `nvidia-smi` that Ollama takes no graphics memory from the simulator.
+
+## Run
+In the project folder, with ROS 2 sourced. `look` and `where_am_i` need the simulator (`./run.sh`) in another terminal.
+
+    /usr/bin/python3 brain/brain.py --script brain/jobs/demo_script.yaml   # no model needed
+    /usr/bin/python3 brain/brain.py "where are you?"                       # with the model
+    /usr/bin/python3 brain/score.py                                        # no simulator needed
+    /usr/bin/python3 -m pytest tests/test_brain.py                         # no simulator, no Ollama
+
+Ctrl+C stops the job and cancels the running skill. Useful options: `--max-turns 15`, `--model-time-limit 120`
+(seconds; raise it if the first answer times out), `--host http://ADDRESS:11434` (Ollama on another machine).
+
+Exit code: 0 done, 1 error (such as no Ollama), 3 gave up (a script also: any step failed), 130 Ctrl+C.
+Until `go_to` is built, the demo script ends with 3.
+
+## Read the output
+One line per turn:
+
+    turn  2 | go_to(location=dock) | 'ground floor, the dock' | FAILED: go_to is not built yet (phase 4) | model 0.0 s, skill 0.0 s
+    turn    | what was chosen      | why (the model's words)  | result                                  | seconds
+
+Each run also gets a folder `runs/brain/<date-time>/` with the pictures (`turn03.jpg`) and `log.jsonl`, one JSON object
+per line. `event` says what the line is:
+
+| `event` | Holds |
+|---|---|
+| `job` | command, model, the rules the model was given |
+| `answer` | what the model was sent (`prompt`, `image`) and said (`reply`), why it was rejected (`error`), `seconds` |
+| `start` | a skill began |
+| `skill` | skill, arguments, reason, `success`, `message`, `data`, picture taken (`image`), picture it was chosen from (`based_on`) |
+| `end` | `outcome` (done, gave_up, error, interrupted) and the last message |
+
+    grep '"event": "answer"' runs/brain/*/log.jsonl | grep -v '"error": null'     # every rejected answer
+
+## Add a skill
+Write its function and add one entry in `skill_list()` in `skills.py`. The loop, the prompt and the check follow.
