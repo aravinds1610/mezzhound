@@ -11,6 +11,7 @@ The model never steers the robot.
 | `skills.py` | The list of skills (`go_to`, `look`, `where_am_i`, `report`, `done`, `give_up`) and the check every choice passes |
 | `robot_skills.py` | The ROS 2 side: camera picture and position. `go_to` drives over both floors with `scripts/travel.py` |
 | `brain.py` | The loop: ask the model, check, run the skill, repeat |
+| `chat.py` | A chat page in the browser: commands, pictures, what the model gets and answers, and a Stop button |
 | `run_jobs.py` | Runs whole jobs with the robot in the simulator and checks each one |
 | `watch.py` | Shows live what the model gets and answers. For a terminal of its own |
 | `score.py` | How often the model picks the right first skill, without moving the robot |
@@ -37,6 +38,21 @@ Nav2 (`ros2 launch launch/nav.launch.py`) in a third.
     /usr/bin/python3 brain/score.py                                        # no simulator needed
     /usr/bin/python3 -m pytest tests/test_brain.py                         # no simulator, no Ollama
 
+### The chat page
+Once: install its packages into the project's own folder `.venv`, apart from ROS 2 and Isaac Sim.
+
+    /usr/bin/python3 -m venv --system-site-packages .venv
+    .venv/bin/pip install -r brain/requirements-chat.txt
+
+Then, with the simulator and Nav2 running and ROS 2 sourced:
+
+    .venv/bin/python brain/chat.py                       # opens http://127.0.0.1:7860, for this computer only
+    .venv/bin/python -m pytest tests/test_chat.py        # its tests: no simulator, no Ollama
+
+**Stop** acts at once, also while the model thinks. Between two commands the simulator is paused, because the robot can't stand still.
+Every command starts without memory of the one before.
+
+### Without the page
 Ctrl+C stops the job and cancels the running skill. Useful options: `--max-turns 15`, `--model-time-limit 120`
 (seconds; raise it if the first answer times out), `--host http://ADDRESS:11434` (Ollama on another machine).
 

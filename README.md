@@ -39,8 +39,12 @@ You need Isaac Sim 6.2, ROS 2 Jazzy with Nav2, and [Ollama with the model](brain
 
     ./run.sh --follow                                      # terminal 1: the simulator, camera behind the robot
     ros2 launch launch/nav.launch.py rviz:=true            # terminal 2: Nav2 and a 3D view of both floors
-    /usr/bin/python3 brain/watch.py                        # terminal 3: what Qwen gets and answers
-    /usr/bin/python3 brain/brain.py "find the blue box"    # terminal 4: your command
+    .venv/bin/python brain/chat.py                         # terminal 3: the chat page, opens in the browser
+
+The page shows what Qwen gets, sees and decides, and has a Stop button. It needs a [one-time install](brain/README.md#the-chat-page). Without it, in two terminals:
+
+    /usr/bin/python3 brain/watch.py                        # what Qwen gets and answers
+    /usr/bin/python3 brain/brain.py "find the blue box"    # your command
 
 Without Qwen, straight to places by name:
 

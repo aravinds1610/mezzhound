@@ -56,6 +56,10 @@ class SkillStuck(Exception):
     pass
 
 
+class Stopped(Exception):
+    """The person pressed Stop."""
+
+
 # ---- what the model is told
 
 def system_prompt(skills, places):
@@ -205,6 +209,32 @@ class Paused:
             self.pause(False)
 
 
+class Stoppable:
+    """Gives up waiting for the model as soon as `stopped` is set. The model's answer, if it still comes, is thrown away."""
+
+    def __init__(self, ask, stopped):
+        self.ask, self.stopped, self.tries, self.sees = ask, stopped, ask.tries, getattr(ask, "sees", False)
+
+    def __call__(self, *question):
+        came, answers = threading.Event(), []
+
+        def work():
+            try:
+                answers.append((self.ask(*question), None))
+            except Exception as error:
+                answers.append((None, error))
+            came.set()
+
+        threading.Thread(target=work, daemon=True).start()
+        while not came.wait(0.05):
+            if self.stopped.is_set():
+                raise Stopped
+        reply, error = answers[0]
+        if error:
+            raise error
+        return reply
+
+
 def decide(ask, messages, skills, places, on_reply=lambda **_: None):
     """Ask for one call and check it. A wrong answer goes back with the error. Returns (call, None) or (None, error)."""
     for attempt in range(1, ask.tries + 1):
@@ -225,8 +255,8 @@ def decide(ask, messages, skills, places, on_reply=lambda **_: None):
 
 # ---- carrying out
 
-def run_skill(skill, args):
-    """Run a skill in its own thread, so that it can be cancelled when it takes too long or on Ctrl+C."""
+def run_skill(skill, args, stopped=None):
+    """Run a skill in its own thread, so that it can be cancelled: when it takes too long, on Ctrl+C or when `stopped` is set."""
     cancelled, finished, results = threading.Event(), threading.Event(), []
 
     def work():
@@ -241,11 +271,15 @@ def run_skill(skill, args):
 
     try:
         threading.Thread(target=work, daemon=True).start()
-        if finished.wait(skill.time_limit):
-            return results[0]
+        end = time.monotonic() + skill.time_limit
+        while time.monotonic() < end and not (stopped and stopped.is_set()):
+            if finished.wait(min(0.05, skill.time_limit)):
+                return results[0]
         cancelled.set()
         if not finished.wait(STOP_TIME):
             raise SkillStuck(f"{skill.name} did not stop when told to. Check the robot.")
+        if stopped and stopped.is_set():
+            raise Stopped
     except KeyboardInterrupt:
         cancelled.set()
         if not finished.wait(STOP_TIME):
@@ -286,8 +320,9 @@ def short(text, length=160):
     return text if len(text) <= length else text[:length - 3] + "..."
 
 
-def run(command, ask, skills, places, log, max_turns=MAX_TURNS):
-    """The loop. Returns (outcome, message, number of failed skills). Raises ModelError and KeyboardInterrupt."""
+def run(command, ask, skills, places, log, max_turns=MAX_TURNS, stopped=None):
+    """The loop. Returns (outcome, message, number of failed skills). Raises ModelError, KeyboardInterrupt and, when the event `stopped`
+    is set, Stopped."""
     history, image_name, failed_before, repeats, failures = [], None, None, 0, 0
 
     def carry_out(turn, call, model_seconds):
@@ -295,7 +330,7 @@ def run(command, ask, skills, places, log, max_turns=MAX_TURNS):
         skill = next(s for s in skills if s.name == call["skill"])
         start = time.monotonic()
         log.write("start", turn=turn, skill=skill.name, args=call.get("args") or {})
-        result = run_skill(skill, call.get("args") or {})
+        result = run_skill(skill, call.get("args") or {}, stopped)
         took = round(time.monotonic() - start, 2)
         saved = log.picture(f"turn{turn:02d}.jpg", result.image) if result.image else None
         log.write("skill", turn=turn, skill=skill.name, args=call.get("args") or {}, reason=call.get("reason", ""),

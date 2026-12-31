@@ -19,3 +19,6 @@ __pycache__/
 # Training environment (Isaac Sim 5.1, Isaac Lab 2.3.2, the authors' unlicensed code) and trained models
 training/env62/
 training/runs/
+
+# The chat page's Python packages (brain/README.md)
+.venv/

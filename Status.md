@@ -100,6 +100,8 @@ The simulator's time stands still while Qwen thinks (`/pause`), because the robo
 | `brain/score.py`, 30 sentences and 12 extra ones | 30 of 30, and 10 of 12. Wrong: "return to where you started" and "go to the third floor" (Issue 31) |
 | `run_jobs.py` with `single_steps_robot.yaml` (5b) | PASS, 3 of 3, before looking and deciding were split |
 | "find the blue box" (5c) | PASS on the 3rd run, in 231 s: G1, G2, ramp, U1. In the first two Qwen looked and decided in one answer and got stuck. It named the right rack, but pointed to the blue crate instead of the box (Issue 32) |
+| Chat page, `brain/chat.py`, used through a browser | PASS: "go to the dock and tell me what you see there" in 63 s. Stop during a walk: still after 0.15 s and 9 cm, and the next command worked |
+| `tests/test_chat.py` | 7 of 7 |
 | Answer time | 2 to 5 s for a decision, 20 to 26 s for a picture |
 | `tests/test_brain.py` | 79 of 79 |
 
