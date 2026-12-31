@@ -1,0 +1,16 @@
+Panels:
+  - {Class: rviz_common/Displays, Name: Displays}
+Visualization Manager:
+  Class: ""
+  Displays:
+    - {Class: rviz_default_plugins/PointCloud2, Name: Both floors and the ramp, Enabled: true, Value: true, Style: Flat Squares, Size (m): 0.05, Color Transformer: RGB8, Position Transformer: XYZ, Alpha: 1, Topic: {Value: /layered_map, Durability Policy: Transient Local, Reliability Policy: Reliable, History Policy: Keep Last, Depth: 1}}
+    - {Class: rviz_default_plugins/Path, Name: Planned route, Enabled: true, Value: true, Color: 60; 230; 100, Line Style: Billboards, Line Width: 0.08, Topic: {Value: /show_3d/route, Durability Policy: Transient Local, Reliability Policy: Reliable, History Policy: Keep Last, Depth: 1}}
+    - {Class: rviz_default_plugins/Path, Name: Driven path, Enabled: true, Value: true, Color: 255; 170; 0, Line Style: Billboards, Line Width: 0.05, Topic: {Value: /show_3d/driven, Durability Policy: Transient Local, Reliability Policy: Reliable, History Policy: Keep Last, Depth: 1}}
+    - {Class: rviz_default_plugins/MarkerArray, Name: Robot and places, Enabled: true, Value: true, Topic: {Value: /show_3d/marks, Durability Policy: Transient Local, Reliability Policy: Reliable, History Policy: Keep Last, Depth: 1}}
+  Global Options: {Fixed Frame: map, Frame Rate: 30, Background Color: 20; 23; 28}
+  Tools:
+    - {Class: rviz_default_plugins/MoveCamera}
+    - {Class: rviz_default_plugins/FocusCamera}
+  Views:
+    Current: {Class: rviz_default_plugins/Orbit, Name: Current View, Distance: 33, Pitch: 0.8, Yaw: 3.9, Focal Point: {X: 0, Y: 3, Z: 1.2}}
+Window Geometry: {Hide Left Dock: true, Hide Right Dock: true, Width: 1500, Height: 950}

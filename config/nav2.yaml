@@ -43,7 +43,7 @@ controller_server:         # follows the route: aims at a point ahead on it, and
       plugin: nav2_controller::SimpleGoalChecker
       xy_goal_tolerance: 0.40          # the braking distance: after the stop command it walks on for 0.33 m (10 stops measured). go_to.py measures once it stands
       yaw_goal_tolerance: 0.30
-      stateful: true
+      stateful: false                  # place and direction at the same moment: a route may pass close to its own goal before turning around
     FollowPath:
       plugin: nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController
       desired_linear_vel: 0.5
@@ -69,7 +69,7 @@ global_costmap:
   global_costmap:
     ros__parameters:
       global_frame: map
-      robot_base_frame: base_link
+      robot_base_frame: base_footprint
       transform_tolerance: 0.5
       resolution: 0.05
       update_frequency: 1.0
@@ -90,7 +90,7 @@ local_costmap:
   local_costmap:
     ros__parameters:
       global_frame: odom
-      robot_base_frame: base_link
+      robot_base_frame: base_footprint
       transform_tolerance: 0.5
       resolution: 0.05
       update_frequency: 5.0
@@ -122,13 +122,13 @@ behavior_server:           # when stuck: only wait. Spinning can make the robot 
       plugin: nav2_behaviors::Wait
     local_frame: odom
     global_frame: map
-    robot_base_frame: base_link
+    robot_base_frame: base_footprint
     transform_tolerance: 0.5
 
 bt_navigator:              # the order of things for each goal: config/nav_tree.xml
   ros__parameters:
     global_frame: map
-    robot_base_frame: base_link
+    robot_base_frame: base_footprint
     odom_topic: /odom
     navigators: [navigate_through_poses]
     navigate_through_poses:

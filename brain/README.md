@@ -6,7 +6,7 @@ The model never steers the robot.
 | File | What it is |
 |---|---|
 | `skills.py` | The list of skills (`go_to`, `look`, `where_am_i`, `report`, `done`, `give_up`) and the check every choice passes |
-| `robot_skills.py` | The ROS 2 side: camera picture and position. `go_to` is **not built yet** (phase 4) |
+| `robot_skills.py` | The ROS 2 side: camera picture and position. `go_to` drives over both floors with `scripts/travel.py` |
 | `brain.py` | The loop: ask the model, check, run the skill, repeat |
 | `score.py` | How often the model picks the right first skill, without moving the robot |
 | `jobs/` | `single_steps.yaml` (30 sentences), `multi_step.yaml` (10 jobs), `demo_script.yaml` (fixed calls, no model) |
@@ -22,7 +22,8 @@ The scripts ask Ollama to use the processor only. After the first run, check tha
 and look in `nvidia-smi` that Ollama takes no graphics memory from the simulator.
 
 ## Run
-In the project folder, with ROS 2 sourced. `look` and `where_am_i` need the simulator (`./run.sh`) in another terminal.
+In the project folder, with ROS 2 sourced. `look` and `where_am_i` need the simulator (`./run.sh`) in another terminal, `go_to` also needs
+Nav2 (`ros2 launch launch/nav.launch.py`) in a third.
 
     /usr/bin/python3 brain/brain.py --script brain/jobs/demo_script.yaml   # no model needed
     /usr/bin/python3 brain/brain.py "where are you?"                       # with the model
@@ -33,13 +34,13 @@ Ctrl+C stops the job and cancels the running skill. Useful options: `--max-turns
 (seconds; raise it if the first answer times out), `--host http://ADDRESS:11434` (Ollama on another machine).
 
 Exit code: 0 done, 1 error (such as no Ollama), 3 gave up (a script also: any step failed), 130 Ctrl+C.
-Until `go_to` is built, the demo script ends with 3.
+Without Nav2, `go_to` fails and the demo script ends with 3.
 
 ## Read the output
 One line per turn:
 
-    turn  2 | go_to(location=dock) | 'ground floor, the dock' | FAILED: go_to is not built yet (phase 4) | model 0.0 s, skill 0.0 s
-    turn    | what was chosen      | why (the model's words)  | result                                  | seconds
+    turn  2 | go_to(location=dock) | 'ground floor, the dock' | FAILED: Nav2 is not running (launch/nav.launch.py) | model 0.0 s, skill 0.0 s
+    turn    | what was chosen      | why (the model's words)  | result                                            | seconds
 
 Each run also gets a folder `runs/brain/<date-time>/` with the pictures (`turn03.jpg`) and `log.jsonl`, one JSON object
 per line. `event` says what the line is:

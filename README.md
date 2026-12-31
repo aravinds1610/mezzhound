@@ -19,7 +19,9 @@ Goal: a typed command makes the robot fetch a box from a shelf. Where it stands 
 | `scripts/map_live.py`, `launch/map_view.launch.py` | Builds the map of both floors from the lidar while driving, with RViz2 |
 | `scripts/check_lidar.py`, `scripts/check_coverage.py` | Pass/fail tests: lidar accuracy; is at least 97% of the floor in the map? |
 | `scripts/drive_route.py` | Drives a fixed route of `config/routes.yaml` |
-| `launch/nav.launch.py`, `config/nav2.yaml` | Nav2 on one floor |
+| `launch/nav.launch.py`, `config/nav2.yaml` | Nav2 and its settings. With `rviz:=true` both floors in 3D, with `view:=flat` the flat map in use |
+| `scripts/travel.py` | The whole trip to a place on either floor: Nav2, ramp, change of map, Nav2 |
+| `scripts/show_3d.py` | The 3D view for RViz2 |
 | `scripts/check_routes.py` | Pass/fail test without the simulator: every stop and every route |
 | `scripts/go_to.py` | Sends the robot to named places and measures how well it arrives |
 | `training/` | Continues the training of the walking policy; results in `Status.md` |
@@ -41,8 +43,13 @@ After editing `config/layout.yaml`:
 Drive to places by name:
 
     ./run.sh --headless                                  # terminal 1
-    ros2 launch launch/nav.launch.py rviz:=true          # terminal 2 (floor:=upper for the upper floor)
-    /usr/bin/python3 scripts/go_to.py dock rack_G1 home  # terminal 3
+    ros2 launch launch/nav.launch.py rviz:=true          # terminal 2 (floor:=upper if it starts upstairs)
+    /usr/bin/python3 scripts/go_to.py dock rack_U1 home  # terminal 3: any place on either floor
+
+Watch a recorded drive again, without the simulator (`ros2 bag record` saves one):
+
+    ros2 bag play runs/recordings/ten_trips              # terminal 1
+    rviz2 -d config/nav_3d.rviz                          # terminal 2: 3D (config/nav.rviz: the flat maps)
 
 Make a new map:
 
@@ -55,7 +62,6 @@ Make a new map:
   64 of 64 stayed up. `climb_test.py` and `check_ros.py` do that.
 - **The staircase** (`stairs: kind: stairs` in `config/layout.yaml`): 5 round trips and 2 falls, both while turning on the landing.
 - **Standing still.** After a stop the robot sometimes walks off by itself. Give it the next goal soon, or stop the simulator.
-- **Navigation between the floors.** Nav2 drives on one floor at a time. The way over the ramp is `scripts/drive_route.py up`.
 
 ## Limits
 - Turning is capped at 0.5 rad/s in `run_sim.py`: with the arm on, the robot can tip over when it turns on the spot at 0.8 or more.

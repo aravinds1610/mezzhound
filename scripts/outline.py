@@ -6,6 +6,7 @@ from scipy import ndimage
 
 ROOT = Path(__file__).resolve().parent.parent
 FRONT, BACK, SIDE = 0.36, 0.40, 0.22          # from the robot's middle (m), feet included; the same outline as in config/nav2.yaml
+RAMP_END = 1.2                                # the ramp lies west of this x
 s = np.linspace(-1, 1, 16)
 OUTLINE = np.concatenate([[[(FRONT + BACK) / 2 * k + (FRONT - BACK) / 2, side * SIDE] for k in s for side in (-1, 1)],
                           [[end, SIDE * k] for k in s for end in (FRONT, -BACK)]])
@@ -15,7 +16,11 @@ class Clearance:
     def __init__(self, floor):
         with np.load(ROOT / "maps/truth.npz") as t:
             self.x0, self.y0, self.res = float(t["x0"]), float(t["y0"]), float(t["res"])
-            solid = t["state"][{"ground": 0, "upper": 2}[floor]] == 100
+            state = t["state"][{"ground": 0, "ramp": 1, "upper": 2}[floor]]
+        solid = state == 100
+        if floor == "ramp":                                # its railings are not in the model as solid: everything beside the ramp counts
+            solid = state != 0
+            solid[:, int((RAMP_END - self.x0) / self.res):] = False          # past its foot and top there is floor
         self.room = np.maximum(ndimage.distance_transform_edt(~solid) * self.res - self.res / 2, 0)
 
     def __call__(self, x, y, yaw):

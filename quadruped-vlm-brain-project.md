@@ -1,6 +1,6 @@
 # Quadruped mobile manipulator with a VLM brain (Isaac Sim)
 
-*Project plan · Ad · 22 Dec 2026, revised 31 Dec 2026 · status: walking, lidar and the map done (98.1% covered), Nav2 on each floor done, changing floors is next. Test results: `Status.md` · open problems: `Issues.md`*
+*Project plan · Ad · 22 Dec 2026, revised 31 Dec 2026 · status: walking, lidar and the map done (98.1% covered), Nav2 and trips between the floors done, the skills (5a) are next. Test results: `Status.md` · open problems: `Issues.md`*
 
 ---
 
@@ -292,8 +292,8 @@ Each phase ends with something you can **see working** before the next one start
 | **Lidar** ✅ | 3D lidar on the head (`./run.sh --lidar`) | `check_lidar.py` passes: done 30 Dec, floor and walls within 0.4 cm, one ramp trip without a fall |
 | **1. Layered map** ✅ | Lidar points become one map of both floors and the ramp, shown live in RViz2 | It matches the 3D model on a short drive: done 31 Dec, 98.1% covered |
 | **2. Mapping run** ✅ | The robot drives both floors and the ramp; the layered map is saved and two flat maps exported | At least 97% coverage, ramp included: done 31 Dec, 98.1% |
-| **3. Nav2 per floor** ✅ | Load a flat map and drive to named places, turning in curves | 9 of 10 goals reached on each floor: done 31 Dec, 10 and 9 of 10 |
-| **4. Between floors** | `go_to(place)`: Nav2 → ramp routine → switch map → Nav2, with a clear result | 9 of 10 trips between the floors, both directions |
+| **3. Nav2 per floor** ✅ | Load a flat map and drive to named places, turning in curves | 9 of 10 goals reached on each floor: done 31 Dec, 10 of 10 on each |
+| **4. Between floors** ✅ | `go_to(place)`: Nav2 → ramp routine → switch map → Nav2, with a clear result | 9 of 10 trips between the floors, both directions: done 31 Dec, 10 of 10 |
 | **5a. Skills** | `go_to`, `look`, `where_am_i`, `report`, `done`, `give_up`, called by a scripted fake brain | The scripted job runs from start to finish |
 | **5b. Qwen, single steps** | Qwen replaces the script for one-step commands | It picks the right skill for a fixed list of test sentences |
 | **5c. Qwen, full brain** | Multi-step jobs, such as "find the blue box" | 8 of 10 test jobs, including one with a blocked path |

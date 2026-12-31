@@ -1,9 +1,10 @@
 """Nav2 on one floor:  ros2 launch launch/nav.launch.py [floor:=ground|upper] [rviz:=true]     (the simulator must be running)
+RViz2 shows both floors in 3D; view:=flat shows the flat map Nav2 is using instead.
 routes_only:=true starts just the map and the planner, without a simulator, for scripts/check_routes.py."""
 from pathlib import Path
 
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, ExecuteProcess, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
@@ -25,14 +26,17 @@ def start(context):
                                        arguments=["--frame-id", parent, "--child-frame-id", child], parameters=[clock])
     nodes = [Node(package=package, executable=name, name=name, output="screen", parameters=[SETTINGS, *extra, clock]) for package, name, extra in servers]
     # The simulator's /odom is the true position, so map and odom are the same place
-    nodes += [fixed("map", "odom")] + ([fixed("odom", "base_link")] if routes_only else [])
+    nodes += [fixed("map", "odom")] + ([fixed("odom", "base_footprint")] if routes_only else [])
     nodes.append(Node(package="nav2_lifecycle_manager", executable="lifecycle_manager", name="lifecycle_manager", output="screen",
                       parameters=[clock, {"autostart": True, "bond_timeout": 0.0, "node_names": [name for _, name, _ in servers]}]))
     if said("rviz") == "true":
-        nodes.append(Node(package="rviz2", executable="rviz2", arguments=["-d", str(ROOT / "config/nav.rviz")], parameters=[clock]))
+        view = {"3d": "nav_3d.rviz", "flat": "nav.rviz"}[said("view")]
+        nodes += [ExecuteProcess(cmd=["/usr/bin/python3", str(ROOT / "scripts/show_3d.py")], output="screen"),
+                  Node(package="rviz2", executable="rviz2", arguments=["-d", str(ROOT / "config" / view)], parameters=[clock])]
     return nodes
 
 
 def generate_launch_description():
     return LaunchDescription([DeclareLaunchArgument("floor", default_value="ground"), DeclareLaunchArgument("rviz", default_value="false"),
+                              DeclareLaunchArgument("view", default_value="3d"),
                               DeclareLaunchArgument("routes_only", default_value="false"), OpaqueFunction(function=start)])

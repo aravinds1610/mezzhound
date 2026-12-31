@@ -2,7 +2,7 @@
 
 **Goal:** a Go2 robot dog finds its way between two warehouse floors in Isaac Sim, with a vision-language model (Qwen) deciding what to do next. Picking up boxes with its D1 arm comes later.
 
-**Now:** the robot walks between the floors over a ramp and builds a map of both floors and the ramp with its lidar. It drives by itself to named places on the floor it is on.
+**Now:** the robot walks between the floors over a ramp and builds a map of both floors and the ramp with its lidar. It drives by itself to named places on both floors, over the ramp.
 
 Plan: `quadruped-vlm-brain-project.md` · Open problems: `Issues.md` · How to run everything: `README.md`
 
@@ -14,9 +14,9 @@ Plan: `quadruped-vlm-brain-project.md` · Open problems: `Issues.md` · How to r
 | Lidar | Done 30 Dec |
 | 1. Layered map of both floors and the ramp | **Done 31 Dec**, live in the simulator |
 | 2. Mapping run, at least 97% coverage | **Done 31 Dec**, 98.1%. Not seen: some floor behind crates, marked unknown |
-| 3. Nav2 on each floor | **Done 31 Dec**: 10 of 10 goals on the ground floor, 9 of 10 on the upper floor |
-| 4. `go_to` between the floors | Not started |
-| 5. Skills, then Qwen as the brain | Prepared: brain code written, `look` and `where_am_i` work in the simulator. Qwen picks the right skill in the test sentences. Waits for `go_to` (phase 4) |
+| 3. Nav2 on each floor | **Done 31 Dec**: 10 of 10 goals on each floor |
+| 4. `go_to` between the floors | **Done 31 Dec**: 10 of 10 trips |
+| 5. Skills, then Qwen as the brain | Prepared: brain code written, `look` and `where_am_i` work in the simulator. Qwen picks the right skill in the test sentences. `go_to` is connected; next is the scripted job with the robot moving |
 | Later: arm | Moves on command. Picking not started |
 
 ## What works
@@ -95,10 +95,23 @@ The robot drove the route `short` (up the ramp, round the upper floor, back) in 
 |---|---|
 | `check_routes.py`, no simulator | PASS: all 84 routes found, also from 25 cm past a stop. Tightest curve 0.86 m, at least 0.18 m from anything solid |
 | Ground floor, 10 goals | **PASS, 10 of 10.** 6 to 17 cm off, at most 13 degrees; at least 48 cm from anything solid |
-| Upper floor, 10 goals | **PASS, 9 of 10, with little to spare.** 7 to 19 cm off. The miss: 22 degrees instead of 20. At least 52 cm from anything solid |
+| Upper floor, 10 goals | **PASS, 10 of 10.** 6 to 13 cm off, at most 21 cm beside the route, at least 39 cm from anything solid. Before the flat robot frame (see `Issues.md`): 9 of 10 and up to 74 cm beside it |
 | Falls | None in any Nav2 run |
 
 One run each with the final settings. The ground floor needed four tries (2, 6 and 7 of 10 before); what was wrong each time is in `Issues.md` under "Solved".
+
+### Trips between the floors (31 Dec)
+
+Nav2 to the ramp, over it along a fixed path, the other floor's map is loaded on the landing, Nav2 to the place.
+
+| Test | Result |
+|---|---|
+| 10 trips in a row, changing floors every time | **PASS, 10 of 10.** 4 to 11 cm off, at most 11 degrees |
+| Room | At least 18 cm from the ramp's edges, 42 cm from anything on the floors |
+| Falls | None |
+| One trip | 82 to 109 s of robot time |
+
+One run. The test counts everything beside the ramp as solid, so a touch of its railing fails it. The first try failed that way.
 
 ### Brain (30 Dec, robot not moving)
 

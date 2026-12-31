@@ -1,8 +1,8 @@
 """Tests for brain/, without Isaac Sim and without Ollama (a small server here answers like its /api/chat).
 
-  source /opt/ros/jazzy/setup.bash; export ROS_DOMAIN_ID=44; /usr/bin/python3 -m pytest tests/test_brain.py -v -s
+  source /opt/ros/jazzy/setup.bash; /usr/bin/python3 -m pytest tests/test_brain.py -v -s
 
-The ROS tests publish under their own namespace, so a running simulator on the same domain is not disturbed.
+The tests always run on ROS domain 44: go_to talks to Nav2, and on the simulator's domain it would move the real robot (it did once).
 """
 import base64
 import io
@@ -21,6 +21,8 @@ from pathlib import Path
 import pytest
 import yaml
 from PIL import Image
+
+os.environ["ROS_DOMAIN_ID"] = "44"            # before anything loads ROS
 
 ROOT = Path(__file__).resolve().parent.parent
 BRAIN = ROOT / "brain"
@@ -745,11 +747,11 @@ def test_where_am_i(ros, position, floor, place, distance):
     assert result.data["distance"] == pytest.approx(distance, abs=0.02)
 
 
-def test_go_to_is_not_built_yet(tmp_path, ros):
+def test_go_to_without_simulator(tmp_path, ros):
     robot, _ = ros
     (tmp_path / "s.yaml").write_text(yaml.safe_dump({"command": "x", "calls": [GO, DONE]}))
     code, _, log, _ = go(tmp_path, "--script", str(tmp_path / "s.yaml"), skills=robot.skills())
-    assert code == 3 and events(log, "skill")[0]["message"] == "go_to is not built yet (phase 4)"
+    assert code == 3 and events(log, "skill")[0]["message"] == "no /odom: is the simulator running?"
 
 
 def test_go_to_is_handed_in(ros):

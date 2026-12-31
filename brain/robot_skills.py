@@ -1,11 +1,12 @@
 """The ROS 2 side of the skills: the camera picture and where the robot is. Needs a sourced ROS 2; brain.py uses it.
 
-Listens to /front_cam/image_raw and /odom, publishes nothing. /odom is the simulator's true pose, in the building's own frame,
-and its time stamp is the simulator's time. go_to is not here: phase 4 writes it and hands it in as go_to(name, cancelled),
-which returns a SkillResult. It must stop the robot and return soon after the event `cancelled` is set.
+Listens to /front_cam/image_raw and /odom. /odom is the simulator's true pose, in the building's own frame,
+and its time stamp is the simulator's time. go_to drives with scripts/travel.py, which needs launch/nav.launch.py. Tests hand in
+their own go_to(name, cancelled) -> SkillResult. It must stop the robot and return soon after the event `cancelled` is set.
 """
 import io
 import math
+import sys
 import threading
 import time
 
@@ -42,6 +43,18 @@ def to_jpeg(message):
     out = io.BytesIO()
     Picture.fromarray(np.ascontiguousarray(pixels)).save(out, "JPEG", quality=85)
     return out.getvalue()
+
+
+def travel():
+    """go_to over both floors, with Nav2. Loaded only when it is first needed: `look` and `where_am_i` work without Nav2."""
+    sys.path.insert(0, str(LAYOUT.parent.parent / "scripts"))
+    from travel import Travel
+    trips = Travel()
+
+    def go_to(name, cancelled):
+        trip = trips.go(name, cancelled)
+        return SkillResult(trip.success, trip.text)
+    return go_to
 
 
 class Robot:
@@ -84,7 +97,7 @@ class Robot:
 
     def go_to(self, cancelled, location):
         if self.go_to_function is None:
-            return SkillResult(False, "go_to is not built yet (phase 4)")
+            self.go_to_function = travel()
         return self.go_to_function(location, cancelled)
 
     def silent_for(self):

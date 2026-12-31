@@ -2,7 +2,7 @@
 
 ROS 2 in:   /cmd_vel       geometry_msgs/Twist  (stops if nothing arrives for 0.5 s)
             /arm_command   sensor_msgs/JointState  names and wanted positions (rad; Joint7_1, Joint7_2: m). Moves there at a calm speed
-ROS 2 out:  /clock, /odom, /tf (odom -> base_link), /joint_states      50 Hz, sim time
+ROS 2 out:  /clock, /odom, /tf (odom -> base_link, odom -> base_footprint), /joint_states      50 Hz, sim time
             /front_cam/image_raw, /front_cam/camera_info               5 Hz
             /points, /tf_static (base_link -> lidar)                   10 Hz, only with --lidar
 /odom is the simulator's true pose, so nothing drifts yet.
@@ -187,7 +187,13 @@ class Bridge:
         lin.x, lin.y, lin.z = map(float, v_body)
         ang.x, ang.y, ang.z = map(float, w_body)
         self.odom.publish(od)
-        self.tf.publish(TFMessage(transforms=[tf]))
+        # For Nav2: the same place on its flat map, upright and at height 0. Seen from the tilted body, a route 3.3 m below shifts by up to 0.7 m
+        flat, yaw = TransformStamped(), math.atan2(2 * (float(quat[3]) * float(quat[2]) + float(quat[0]) * float(quat[1])),
+                                                   1 - 2 * (float(quat[1])**2 + float(quat[2])**2))
+        flat.header.stamp, flat.header.frame_id, flat.child_frame_id = stamp, "odom", "base_footprint"
+        flat.transform.translation.x, flat.transform.translation.y = float(pos[0]), float(pos[1])
+        flat.transform.rotation.z, flat.transform.rotation.w = math.sin(yaw / 2), math.cos(yaw / 2)
+        self.tf.publish(TFMessage(transforms=[tf, flat]))
         js = JointState(name=names, position=q.tolist(), velocity=qd.tolist())
         js.header.stamp = stamp
         self.joints.publish(js)

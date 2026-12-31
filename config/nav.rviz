@@ -8,7 +8,7 @@ Visualization Manager:
     - {Class: rviz_default_plugins/Path, Name: Planned route, Enabled: true, Value: true, Color: 60; 220; 90, Line Style: Billboards, Line Width: 0.06, Topic: {Value: /plan, Durability Policy: Volatile, Reliability Policy: Reliable, History Policy: Keep Last, Depth: 1}}
     - {Class: rviz_default_plugins/Polygon, Name: Robot outline, Enabled: true, Value: true, Color: 255; 170; 0, Topic: {Value: /global_costmap/published_footprint, Durability Policy: Volatile, Reliability Policy: Reliable, History Policy: Keep Last, Depth: 1}}
     - {Class: rviz_default_plugins/PointStamped, Name: Point it aims at, Enabled: true, Value: true, Color: 255; 60; 60, Radius: 0.08, Topic: {Value: /lookahead_point, Durability Policy: Volatile, Reliability Policy: Reliable, History Policy: Keep Last, Depth: 1}}
-    - {Class: rviz_default_plugins/TF, Name: Robot axes, Enabled: true, Value: true, Marker Scale: 1.0, Show Names: false, Show Arrows: false, Show Axes: true, Frames: {All Enabled: false, base_link: {Value: true}}}
+    - {Class: rviz_default_plugins/TF, Name: Robot axes, Enabled: true, Value: true, Marker Scale: 1.0, Show Names: false, Show Arrows: false, Show Axes: true, Frames: {All Enabled: false, base_footprint: {Value: true}}}
   Global Options: {Fixed Frame: map, Frame Rate: 30, Background Color: 20; 23; 28}
   Tools:
     - {Class: rviz_default_plugins/MoveCamera}

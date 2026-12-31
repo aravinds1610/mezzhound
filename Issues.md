@@ -16,7 +16,6 @@ Things that are wrong, missing or untested, and when to deal with them. Test res
 | 19 | The robot walks slower than told: 1.29 to 1.62 m where 2.0 m was asked, start-up included | Seen in 3 runs of `check_ros.py`, cause not known | Nav2 must steer by the real position, not by the asked speed, and must allow enough time | 3 |
 | 20 | Told to stand, the robot sometimes walks off by itself: about 8 m in a minute, blind to walls and edges. In the test hall about 1 in 3 robots lost their place or fell within 30 s after a curve | Seen twice in the warehouse and on 32 robots. It is the walking policy. Two fixes failed: holding the legs still (it falls: 5 of 32 stayed up instead of 26), steering it back to its spot (24 of 32 instead of 22) | Send the next goal soon after arriving. Decide before phase 5: the robot has to stand while Qwen thinks (2 to 3.5 s) and looks | 4, 5, arm |
 | 24 | Where the lidar has seen little, the map can be wrong at edges. With only 1 point in 6 kept, 82 cells beyond the upper floor's railing and 32 on the ramp came out free; with all points, none | Seen on the recorded drive | Never use a map that `scripts/check_coverage.py` has not passed. Don't thin the lidar data | 2, 3 |
-| 26 | On the upper floor the robot swings up to 74 cm beside its route (ground floor: 39 cm at most) and heading errors reach 22 degrees. In curves of the same size it walks 0.3 m/s there instead of 0.4, wobbles, and turns too tightly | Seen in one 10 goal run (`runs/nav_drives.png`). Cause not known. It still kept 52 cm from everything | Before phase 4: drive the same curve on both floors and compare what the walking policy gets to see | 4 |
 | 27 | The rule for lidar timing was measured on this simulator version, at one render rate | Seen on 2 recordings and confirmed live | After changing Isaac Sim or the render rate, run `scripts/check_lidar.py` and the coverage check again | all |
 | 25 | While the robot is still at the top of the ramp, the upper floor is measured 7 cm too low; it corrects itself once the robot is on it | Seen on the recording | Don't save the map while the robot is on the ramp | 1, 2 |
 
@@ -54,6 +53,10 @@ Things that are wrong, missing or untested, and when to deal with them. Test res
 
 | Issue | Solution | Date |
 |---|---|---|
+| 26: on the upper floor the robot swung up to 74 cm beside its route | Nav2's map lies at height 0. Seen from the tilted body 3.3 m above it, the route seemed shifted. Nav2 now uses `base_footprint`: the same place, upright and at height 0 | 31 Dec |
+| The robot scraped the railing on the landing | A half circle instead of two corners. `climb_test.py` and `drive_route.py` still drive the two corners | 31 Dec |
+| It stopped 80 cm short when its route passed close to the goal before turning around | Nav2 has to have place and direction right at the same moment | 31 Dec |
+| A brain test sent the real robot to `dock` during a test drive | `tests/test_brain.py` always uses its own ROS network (domain 44) | 31 Dec |
 | 3: seven stops were too close to what they face, and the two at the ramp as well | Moved back, `stairs_top` now faces the ramp. `scripts/check_routes.py` tests every stop, also for a robot standing 25 cm too far | 31 Dec |
 | 4: the Nav2 files described the old Spot scene | Rewritten for this building; three old files deleted | 31 Dec |
 | The robot overshot its stops by up to 61 cm | Every route ends with 1.2 m straight, and the stop command comes one braking distance (0.4 m) early | 31 Dec |
