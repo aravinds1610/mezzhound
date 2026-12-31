@@ -27,6 +27,7 @@ ap.add_argument("--record", action="store_true", help="save the path, command an
 ap.add_argument("--record-all", metavar="FILE", help="for finding faults: save every policy step (50 a second), with speeds and motor targets, in runs/FILE")
 ap.add_argument("--clip", metavar="NAME", help="save a picture of every frame (20 per second of sim time) and the robot's place in runs/clips/NAME; scripts/make_clips.sh makes videos")
 ap.add_argument("--camera", type=float, nargs=3, default=[-1.2, -2.6, 1.3], help="with --shots or --clip: where the camera is, seen from the robot (m)")
+ap.add_argument("--follow", action="store_true", help="the camera in the window stays behind the robot (to look around freely: choose Perspective in the viewport's camera menu)")
 ap.add_argument("--payload", type=float, default=0.0, metavar="KG", help="for testing: a small box of this weight, fixed in the gripper")
 ap.add_argument("--lidar", action="store_true", help="put a 3D lidar (Ouster OS0) on the head and publish /points, for mapping")
 ap.add_argument("--policy", type=Path, help="another policy.npz than go2_policy.FILE")
@@ -55,6 +56,7 @@ from rclpy.qos import DurabilityPolicy, QoSProfile  # noqa: E402
 from rclpy.time import Time  # noqa: E402
 from rosgraph_msgs.msg import Clock  # noqa: E402
 from sensor_msgs.msg import JointState  # noqa: E402
+from std_srvs.srv import SetBool  # noqa: E402
 from tf2_msgs.msg import TFMessage  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -141,6 +143,7 @@ class Bridge:
         self.arm = {}                              # wanted arm positions, by joint name
         self.node.create_subscription(Twist, "cmd_vel", self.on_cmd, 10)
         self.node.create_subscription(JointState, "arm_command", self.on_arm, 10)
+        self.node.create_service(SetBool, "pause", self.on_pause)
         self.clock = self.node.create_publisher(Clock, "clock", 10)
         self.odom = self.node.create_publisher(Odometry, "odom", 10)
         self.tf = self.node.create_publisher(TFMessage, "tf", 10)
@@ -155,6 +158,13 @@ class Bridge:
     def on_cmd(self, m):
         self.cmd = np.clip(np.array([m.linear.x, m.linear.y, m.angular.z], np.float32), -LIMIT, LIMIT)
         self.cmd_time = time.time()
+
+    def on_pause(self, request, answer):
+        """The same as the Pause and Play buttons: the brain stops the time while Qwen thinks."""
+        timeline = omni.timeline.get_timeline_interface()
+        timeline.pause() if request.data else timeline.play()
+        answer.success = True
+        return answer
 
     def on_arm(self, m):
         known = {n: p for n, p in zip(m.name, m.position) if n.startswith("Joint") and math.isfinite(p)}
@@ -334,12 +344,21 @@ if args.shots or args.clip:
     chase.CreateFocalLengthAttr(16.0)
     chase_pose, shot = chase.AddTransformOp(), 0
     get_active_viewport().camera_path = "/World/chase_cam"
+if args.follow:
+    from omni.kit.viewport.utility import get_active_viewport
+    from pxr import Gf
+    follow = UsdGeom.Camera.Define(omni.usd.get_context().get_stage(), "/World/follow_cam")
+    follow.CreateFocalLengthAttr(16.0)
+    follow_pose, eye = follow.AddTransformOp(), None
+    get_active_viewport().camera_path = "/World/follow_cam"
 omni.timeline.get_timeline_interface().play()
 print("[sim] playing", flush=True)
 try:
     while app.is_running() and rclpy.ok():
         rclpy.spin_once(bridge.node, timeout_sec=0)
         app.update()
+        if not omni.timeline.get_timeline_interface().is_playing():
+            time.sleep(0.05)                       # paused: leave the computer to Qwen
         if (args.shots or args.clip) and robot.art is not None:
             x, y, z = robot.art.get_root_transforms().numpy()[0, :3].tolist()
             chase_pose.Set(Gf.Matrix4d().SetLookAt(Gf.Vec3d(x + args.camera[0], y + args.camera[1], z + args.camera[2]), Gf.Vec3d(x, y, z), Gf.Vec3d(0, 0, 1)).GetInverse())
@@ -347,6 +366,12 @@ try:
                 capture_viewport_to_file(get_active_viewport(), str(folder / f"shot_{shot:05d}.png"))
                 print(shot, round(robot.n * PHYSICS_DT, 2), round(x, 3), round(y, 3), round(z, 3), sep=",", file=places, flush=True)
                 shot += 1
+        if args.follow and robot.art is not None:
+            root = robot.art.get_root_transforms().numpy()
+            at, ahead = root[0, :3].astype(float), rotation(root[:, 3:7])[0][:, 0]
+            want = at + np.array([-2.4 * ahead[0], -2.4 * ahead[1], 1.3])            # behind and above, gliding there so that it doesn't shake
+            eye = want if eye is None else eye + 0.08 * (want - eye)
+            follow_pose.Set(Gf.Matrix4d().SetLookAt(Gf.Vec3d(*eye.tolist()), Gf.Vec3d(*(at + (0, 0, 0.1)).tolist()), Gf.Vec3d(0, 0, 1)).GetInverse())
 except KeyboardInterrupt:
     pass
 sys.stdout.flush()

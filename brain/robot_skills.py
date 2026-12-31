@@ -19,6 +19,7 @@ from rclpy.executors import ExternalShutdownException, SingleThreadedExecutor
 from rclpy.parameter import Parameter
 from rclpy.signals import SignalHandlerOptions
 from sensor_msgs.msg import Image
+from std_srvs.srv import SetBool
 
 from skills import LAYOUT, SkillResult, load_places, skill_list
 
@@ -68,6 +69,7 @@ class Robot:
         self.node = rclpy.create_node("brain_skills", namespace=namespace, parameter_overrides=[Parameter("use_sim_time", value=True)])
         self.node.create_subscription(Image, "front_cam/image_raw", self.on_image, 1)      # reliable, as in check_ros.py
         self.node.create_subscription(Odometry, "odom", self.on_odom, 10)
+        self.pause_service = self.node.create_client(SetBool, "pause")
         self.executor = SingleThreadedExecutor()
         self.executor.add_node(self.node)
         self.thread = threading.Thread(target=self.spin, daemon=True)
@@ -94,6 +96,15 @@ class Robot:
 
     def skills(self):
         return skill_list(self.go_to, self.look, self.where_am_i)
+
+    def pause(self, on):
+        """Stops (True) or starts (False) the simulator's time. True if the simulator did it."""
+        if not self.pause_service.wait_for_service(self.wait):
+            return False
+        answered = threading.Event()
+        answer = self.pause_service.call_async(SetBool.Request(data=on))
+        answer.add_done_callback(lambda _: answered.set())
+        return answered.wait(self.wait) and answer.result().success
 
     def go_to(self, cancelled, location):
         if self.go_to_function is None:
@@ -129,7 +140,7 @@ class Robot:
             return SkillResult(False, problem)
         message = self.image[0]
         age = max(0.0, seconds(self.odom[0]) - seconds(message))
-        return SkillResult(True, "new picture taken", {"age": round(age, 2)}, to_jpeg(message))
+        return SkillResult(True, "new picture taken. Looking again from here shows the same: go_to another place, report, or finish", {"age": round(age, 2)}, to_jpeg(message))
 
     def where_am_i(self, cancelled):
         end = time.monotonic() + self.wait

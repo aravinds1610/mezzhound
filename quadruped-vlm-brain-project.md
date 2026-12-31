@@ -1,6 +1,6 @@
 # Quadruped mobile manipulator with a VLM brain (Isaac Sim)
 
-*Project plan · Ad · 22 Dec 2026, revised 31 Dec 2026 · status: walking, lidar and the map done (98.1% covered), Nav2 and trips between the floors done, the skills (5a) are next. Test results: `Status.md` · open problems: `Issues.md`*
+*Project plan · Ad · 22 Dec 2026, revised 31 Dec 2026 · status: walking, lidar and the map done (98.1% covered), Nav2 and trips between the floors done, Qwen as the brain (5a to 5c) counted as done. Test results: `Status.md` · open problems: `Issues.md`*
 
 ---
 
@@ -8,7 +8,7 @@
 
 A four-legged robot with an arm works in a two-floor warehouse in Isaac Sim. You give it a plain-language command like "bring the blue box from upstairs to the dock". It walks up the ramp to the rack, stops, finds the box with its camera, picks it with the arm, walks back down and places it.
 
-The twist is the **brain**: a vision-language model (Qwen3-VL 4B Instruct) that reads the command and the camera image, then picks the robot's next step from a fixed list of skills. It runs on the laptop's processor, so the graphics card stays free for Isaac Sim. The 8B on your brother's Mac is the fallback.
+The twist is the **brain**: a vision-language model (Qwen3-VL 4B Instruct) that reads the command and the camera image, then picks the robot's next step from a fixed list of skills. It runs on the laptop's processor, so the graphics card stays free for Isaac Sim. The 8B on a second computer (a Mac) is the fallback.
 
 **Current scope (decided 30 Dec 2026): navigation between the floors, with the VLM as the orchestrator.** The arm stays folded. Picking comes later, as extra skills.
 
@@ -83,7 +83,7 @@ flowchart TB
 | Machine | Specs | Runs |
 |---|---|---|
 | Your laptop (Legion 5i) | i9-14900HX, RTX 4060 Laptop 8 GB, 32 GB RAM, Ubuntu 24.04 (X11) | Isaac Sim 6.2.0 (headless), ROS 2 Jazzy, Nav2, skills, Ollama + Qwen3-VL 4B Instruct on the processor; later cuMotion |
-| Brother's Mac | M5 Pro, 24 GB unified memory | Fallback: Ollama + Qwen3-VL 8B Instruct, if the 4B isn't good enough |
+| Second computer (a Mac) | M5 Pro, 24 GB unified memory | Fallback: Ollama + Qwen3-VL 8B Instruct, if the 4B isn't good enough |
 | NVIDIA Brev (optional) | ~$500 credits | Heavier models later (Cosmos Reason 2), multi-robot runs |
 
 **Measured 30 Dec 2026:** the headless simulator without the lidar takes about 2.5 GB of graphics memory. The desktop and other programs took another 2.1 GB, so about 3.5 of 8 GB was free. 19 GB of RAM stayed free. The 4B needs an estimated 5 to 6 GB, which is why it runs on the processor. Its speed there is not measured yet.
@@ -294,9 +294,9 @@ Each phase ends with something you can **see working** before the next one start
 | **2. Mapping run** ✅ | The robot drives both floors and the ramp; the layered map is saved and two flat maps exported | At least 97% coverage, ramp included: done 31 Dec, 98.1% |
 | **3. Nav2 per floor** ✅ | Load a flat map and drive to named places, turning in curves | 9 of 10 goals reached on each floor: done 31 Dec, 10 of 10 on each |
 | **4. Between floors** ✅ | `go_to(place)`: Nav2 → ramp routine → switch map → Nav2, with a clear result | 9 of 10 trips between the floors, both directions: done 31 Dec, 10 of 10 |
-| **5a. Skills** | `go_to`, `look`, `where_am_i`, `report`, `done`, `give_up`, called by a scripted fake brain | The scripted job runs from start to finish |
-| **5b. Qwen, single steps** | Qwen replaces the script for one-step commands | It picks the right skill for a fixed list of test sentences |
-| **5c. Qwen, full brain** | Multi-step jobs, such as "find the blue box" | 8 of 10 test jobs, including one with a blocked path |
+| **5a. Skills** ✅ | `go_to`, `look`, `where_am_i`, `report`, `done`, `give_up`, called by a scripted fake brain | The scripted job runs from start to finish: done 31 Dec |
+| **5b. Qwen, single steps** ✅ | Qwen replaces the script for one-step commands | It picks the right skill for a fixed list of test sentences: done 31 Dec, 30 of 30 |
+| **5c. Qwen, full brain** ✅ | Multi-step jobs, such as "find the blue box" | 8 of 10 test jobs, including one with a blocked path. Counted as done 31 Dec by decision, after "find the blue box" passed; the other 9 jobs were not run |
 | **Later: arm** | `find`, `pick` and `place` as extra skills, starting with a reach check in the simulator | Not planned in detail yet |
 
 Phases 1 to 4 need no AI model. A phase counts as done only when its test passes in the simulator, whatever was prepared for it beforehand.
@@ -374,7 +374,7 @@ The point is understanding, not just a working demo. Let AI do the plumbing (lau
 4. ~~Upgrade Isaac Sim?~~ Done: 6.2.0 is installed.
 5. Can the D1 reach boxes on the 0.7 m shelf? Calculated from the arm model, without collisions or load: facing the rack no (0.66 m needed, 0.62 m possible), standing side-on yes (0.49 m). It can't reach a box lying on the floor. To be tested in the simulator.
 6. Does the robot stand safely long enough for a pick? It did for the arm test, but it sometimes tips after a turn.
-7. Is your brother happy for the Mac to stay on during your test sessions? (Only if the fallback is needed.)
+7. Can the Mac stay on during your test sessions? (Only if the fallback is needed.)
 8. How fast does the 4B answer on the processor, with and without a picture, while the simulator runs?
 
 ---

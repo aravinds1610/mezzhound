@@ -1,0 +1,13 @@
+# Phase 5b with the robot: short commands that are really carried out. Same checks as multi_step.yaml. Run with run_jobs.py.
+
+- name: go_rack
+  command: "go to rack G1"
+  check: {visited: [rack_G1], ends: done}
+
+- name: look_dock
+  command: "go to the dock and tell me what you see there"
+  check: {visited: [dock], looked_at: [dock], said: [[pallet]], ends: done}
+
+- name: go_upstairs
+  command: "head up to the pallets on the upper floor"
+  check: {visited: [pallets_upper], ends: done}

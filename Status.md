@@ -2,7 +2,7 @@
 
 **Goal:** a Go2 robot dog finds its way between two warehouse floors in Isaac Sim, with a vision-language model (Qwen) deciding what to do next. Picking up boxes with its D1 arm comes later.
 
-**Now:** the robot walks between the floors over a ramp and builds a map of both floors and the ramp with its lidar. It drives by itself to named places on both floors, over the ramp.
+**Now:** the robot walks between the floors over a ramp and builds a map of both floors and the ramp with its lidar. It drives by itself to named places on both floors, over the ramp. Qwen picks what to do next, and found the blue box on the upper floor that way.
 
 Plan: `quadruped-vlm-brain-project.md` · Open problems: `Issues.md` · How to run everything: `README.md`
 
@@ -16,7 +16,9 @@ Plan: `quadruped-vlm-brain-project.md` · Open problems: `Issues.md` · How to r
 | 2. Mapping run, at least 97% coverage | **Done 31 Dec**, 98.1%. Not seen: some floor behind crates, marked unknown |
 | 3. Nav2 on each floor | **Done 31 Dec**: 10 of 10 goals on each floor |
 | 4. `go_to` between the floors | **Done 31 Dec**: 10 of 10 trips |
-| 5. Skills, then Qwen as the brain | Prepared: brain code written, `look` and `where_am_i` work in the simulator. Qwen picks the right skill in the test sentences. `go_to` is connected; next is the scripted job with the robot moving |
+| 5a. Skills, called by a script | **Done 31 Dec**: 12 of 12 steps over both floors |
+| 5b. Qwen, one-step commands | **Done 31 Dec**: 30 of 30 test sentences, and 3 of 3 commands with the robot |
+| 5c. Qwen, longer jobs | **Counted as done 31 Dec, by decision:** "find the blue box" passed. The other 9 of the 10 planned jobs, the blocked path among them, were not run (Issue 33) |
 | Later: arm | Moves on command. Picking not started |
 
 ## What works
@@ -86,6 +88,20 @@ The robot drove the route `short` (up the ramp, round the upper floor, back) in 
 | `check_lidar.py` with the right timing | PASS. 80% of the points within 0.1 cm (floor) and 2.4 cm (walls) |
 | `tests/test_layered_map.py`, `tests/test_coverage.py` | 21 of 21 and 23 of 23 |
 | Largest places not seen yet | Ground floor: 6 m² behind the crates in the south-east, 2 m² beside the ramp's landing |
+
+### Qwen as the brain (31 Dec, simulator running, Qwen on the processor)
+
+The simulator's time stands still while Qwen thinks (`/pause`), because the robot can't stand still by itself (Issue 20). So these results are about Qwen's choices and the driving, not about standing.
+
+| Test | Result |
+|---|---|
+| Scripted job (5a), without the pause | PASS, 12 of 12 steps in 194 s, ended 0.1 m from `home` |
+| Pause for 40 s | The robot moved 0 mm. After another pause it walked 5.7 m to the dock |
+| `brain/score.py`, 30 sentences and 12 extra ones | 30 of 30, and 10 of 12. Wrong: "return to where you started" and "go to the third floor" (Issue 31) |
+| `run_jobs.py` with `single_steps_robot.yaml` (5b) | PASS, 3 of 3, before looking and deciding were split |
+| "find the blue box" (5c) | PASS on the 3rd run, in 231 s: G1, G2, ramp, U1. In the first two Qwen looked and decided in one answer and got stuck. It named the right rack, but pointed to the blue crate instead of the box (Issue 32) |
+| Answer time | 2 to 5 s for a decision, 20 to 26 s for a picture |
+| `tests/test_brain.py` | 79 of 79 |
 
 ### Nav2 on each floor (31 Dec)
 

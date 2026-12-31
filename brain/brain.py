@@ -4,6 +4,8 @@
   /usr/bin/python3 brain/brain.py --script brain/jobs/demo_script.yaml      (no model: a fixed list of calls)
 
 The model (Ollama, on the processor) only chooses. The code checks every choice (skills.py) and carries it out (robot_skills.py).
+Looking and deciding are two questions: the model first lists what a picture shows, and then decides from that text. Asked both at once,
+it overlooked small things (the blue box at rack_U1).
 Every turn is printed, and logged with its pictures in runs/brain/<date-time>/.
 Exit code: 0 done, 1 error (such as no Ollama), 3 gave up (with --script also: a skill failed), 130 stopped with Ctrl+C.
 """
@@ -76,7 +78,7 @@ Rules:
 - If the command needs something the robot cannot do, or a place that is not in the list, or has nothing to do with the robot, call give_up.
 - A name that only looks like one in the list, such as a rack number that does not exist, is not in the list. Never swap it for another place. Plain typing mistakes are fine.
 - To find a thing, go to places and look at each. At a rack the camera faces its shelves.
-- A picture is attached only right after look. Say in "reason" what you see in it. Never claim what you have not seen.
+- After look, the history lists what the picture shows ("I see"). Never claim what is not in those lists.
 - If a skill fails, try another way at most twice, then give_up."""
 
 
@@ -93,6 +95,12 @@ def answer_schema(skills, places):
     return {"anyOf": branches}
 
 
+SEE = ("This is what a robot's camera sees in a warehouse. List every separate object with its colour, its size (small or large) and where it is "
+       "in the picture. Small objects matter most. Only what you really see.")
+SEEN = {"type": "object", "required": ["objects"], "additionalProperties": False,
+        "properties": {"objects": {"type": "array", "maxItems": 8, "items": {"type": "string"}}}}
+
+
 def shrink(jpeg, limit=IMAGE_SIZE):
     picture = Image.open(io.BytesIO(jpeg))
     if max(picture.size) <= limit:
@@ -103,15 +111,20 @@ def shrink(jpeg, limit=IMAGE_SIZE):
     return out.getvalue()
 
 
-def messages_for(command, history, image, skills, places, turn, max_turns):
+def messages_for(command, history, skills, places, turn, max_turns):
     text = f"Command: {command}\nHistory:\n" + ("\n".join(history) or "nothing yet")
-    if image:
-        text += "\nThe attached picture is what the robot's camera sees now."
     text += f"\nTurn {turn} of {max_turns}. Choose the next skill."
-    user = {"role": "user", "content": text}
-    if image:
-        user["images"] = [base64.b64encode(shrink(image)).decode()]
-    return [{"role": "system", "content": system_prompt(skills, places)}, user]
+    return [{"role": "system", "content": system_prompt(skills, places)}, {"role": "user", "content": text}]
+
+
+def what_it_sees(ask, image):
+    """Asks the model only what is in the picture. Returns (text for the history, the reply as it came)."""
+    reply = ask([{"role": "user", "content": SEE, "images": [base64.b64encode(shrink(image)).decode()]}], SEEN)
+    try:
+        objects = json.loads(reply)["objects"]
+        return "I see: " + ("; ".join(map(str, objects)) or "nothing I can name"), reply
+    except (ValueError, KeyError, TypeError):
+        return "I could not make out what is in the picture", reply
 
 
 # ---- who chooses: the model, or a script
@@ -126,14 +139,15 @@ def check_model_name(model):
 
 class Ollama:
     tries = 2                     # a wrong answer is sent back once
+    sees = True                   # it can be asked what is in a picture
 
     def __init__(self, model, host, schema, time_limit=MODEL_TIME_LIMIT):
         self.model, self.schema, self.time_limit = model, schema, time_limit
         self.host = (host if "://" in host else "http://" + host).rstrip("/")
         self.web = urllib.request.build_opener(urllib.request.ProxyHandler({}))       # straight to Ollama, never through a proxy
 
-    def __call__(self, messages):
-        body = {"model": self.model, "messages": messages, "stream": False, "format": self.schema, "keep_alive": "30m",
+    def __call__(self, messages, schema=None):
+        body = {"model": self.model, "messages": messages, "stream": False, "format": schema or self.schema, "keep_alive": "30m",
                 "options": {"temperature": 0, "num_gpu": 0, "num_predict": 256}}      # num_gpu 0: the graphics card is Isaac Sim's
         unreachable = f"cannot reach Ollama at {self.host}. Is it installed and running?  Try:  ollama serve"
         try:                                        # fail fast: an answer may take minutes, a connection may not
@@ -174,6 +188,21 @@ class Script:
         if not self.calls:
             raise ScriptOver
         return json.dumps(self.calls.pop(0))
+
+
+class Paused:
+    """Stops the simulator's time while the model thinks: told to stand, the robot drifts and can fall (Issue #20). Only in simulation."""
+
+    def __init__(self, ask, pause):
+        self.ask, self.pause, self.tries, self.sees = ask, pause, ask.tries, getattr(ask, "sees", False)
+
+    def __call__(self, messages, *schema):
+        try:
+            if not self.pause(True):
+                raise ModelError("the simulator does not answer /pause. Is scripts/run_sim.py running? (--no-pause goes on without)")
+            return self.ask(messages, *schema)
+        finally:
+            self.pause(False)
 
 
 def decide(ask, messages, skills, places, on_reply=lambda **_: None):
@@ -259,7 +288,7 @@ def short(text, length=160):
 
 def run(command, ask, skills, places, log, max_turns=MAX_TURNS):
     """The loop. Returns (outcome, message, number of failed skills). Raises ModelError and KeyboardInterrupt."""
-    history, image, image_name, failed_before, repeats, failures = [], None, None, None, 0, 0
+    history, image_name, failed_before, repeats, failures = [], None, None, 0, 0
 
     def carry_out(turn, call, model_seconds):
         nonlocal failures
@@ -285,12 +314,12 @@ def run(command, ask, skills, places, log, max_turns=MAX_TURNS):
         return "gave_up", reason, failures
 
     for turn in range(1, max_turns + 1):
-        messages = messages_for(command, history, image, skills, places, turn, max_turns)
+        messages = messages_for(command, history, skills, places, turn, max_turns)
         spent = []
 
         def note(**reply):
             spent.append(reply["seconds"])
-            log.write("answer", turn=turn, prompt=messages[1]["content"], image=image_name, **reply)
+            log.write("answer", turn=turn, prompt=messages[1]["content"], **reply)
 
         try:
             call, error = decide(ask, messages, skills, places, note)
@@ -306,7 +335,14 @@ def run(command, ask, skills, places, log, max_turns=MAX_TURNS):
             return skill.ends, result.message, failures
         history.append(f"{turn}. {short(describe(call))} [your reason: {short(call.get('reason', ''), 100)}] -> "
                        f"{'ok' if result.success else 'FAILED'}: {short(result.message)}")
-        image, image_name = result.image, saved
+        image_name = saved
+        if result.image and getattr(ask, "sees", False):
+            start = time.monotonic()
+            seen, reply = what_it_sees(ask, result.image)
+            took = round(time.monotonic() - start, 2)
+            log.write("seen", turn=turn, image=saved, prompt=SEE, reply=reply, text=seen, seconds=took)
+            history[-1] += f". {short(seen, 700)}"
+            print(f"        | {short(seen, 300)} | model {took:.1f} s", flush=True)
         # the same call failing the same way (numbers such as ages do not make it different)
         failed = None if result.success else (describe(call), re.sub(r"\d+(\.\d+)?", "#", result.message))
         repeats = repeats + 1 if failed and failed == failed_before else 1
@@ -326,6 +362,7 @@ def main(argv=None, skills=None):
     ap.add_argument("--host", default=HOST, help="where Ollama listens")
     ap.add_argument("--max-turns", type=int, default=MAX_TURNS)
     ap.add_argument("--model-time-limit", type=float, default=MODEL_TIME_LIMIT, metavar="SECONDS")
+    ap.add_argument("--no-pause", action="store_true", help="let the simulator go on while the model thinks")
     ap.add_argument("--script", type=Path, help="a YAML file with fixed calls, instead of the model")
     ap.add_argument("--runs", type=Path, default=RUNS, help="where the logs go")
     args = ap.parse_args(argv)
@@ -357,6 +394,9 @@ def main(argv=None, skills=None):
         robot = Robot()
         skills = robot.skills()
     ask = Script(script["calls"]) if args.script else Ollama(args.model, args.host, answer_schema(skills, places), args.model_time_limit)
+    if robot and not args.script and not args.no_pause:
+        ask = Paused(ask, robot.pause)
+        robot.pause(False)                                            # an earlier run may have been stopped during a pause
     log = Log(args.runs)
     log.write("job", command=command, model=None if args.script else args.model, host=None if args.script else args.host,
               script=args.script, max_turns=args.max_turns, system_prompt=system_prompt(skills, places))

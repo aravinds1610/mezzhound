@@ -86,7 +86,7 @@ def main(argv=None):
     ask = Ollama(args.model, args.host, answer_schema(skills, places), args.model_time_limit)
 
     def one(sentence):
-        return decide(ask, messages_for(sentence, [], None, skills, places, 1, MAX_TURNS), skills, places)
+        return decide(ask, messages_for(sentence, [], skills, places, 1, MAX_TURNS), skills, places)
 
     results = []
     try:

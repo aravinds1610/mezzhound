@@ -55,7 +55,7 @@ def give_up(cancelled, reason):
 def skill_list(go_to, look, where_am_i):
     return [
         Skill("go_to", {"location": "place"}, "walk to any place on either floor; it takes the ramp by itself when needed", go_to, time_limit=600),
-        Skill("look", {}, "take a picture with the front camera", look),
+        Skill("look", {}, "take a picture with the front camera; only when the command asks to find, check or describe something", look),
         Skill("where_am_i", {}, "which floor you are on and the nearest place", where_am_i),
         Skill("report", {"text": "text"}, "tell the person something", report),
         Skill("done", {"summary": "text"}, "the command is carried out", done, ends="done"),

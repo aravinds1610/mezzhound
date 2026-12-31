@@ -3,13 +3,18 @@
 You type a command. A vision-language model picks **one skill at a time** from a fixed list. Tested code carries it out.
 The model never steers the robot.
 
+- **Looking and deciding are two questions.** After `look`, the model lists what it sees. It then decides from that text, and still knows it at the next rack. Every job starts with an empty memory.
+- **The simulator's time stands still while the model thinks**, because the robot drifts and can fall when it has to stand (Issue 20). `--no-pause` turns that off. A real robot can't do this.
+
 | File | What it is |
 |---|---|
 | `skills.py` | The list of skills (`go_to`, `look`, `where_am_i`, `report`, `done`, `give_up`) and the check every choice passes |
 | `robot_skills.py` | The ROS 2 side: camera picture and position. `go_to` drives over both floors with `scripts/travel.py` |
 | `brain.py` | The loop: ask the model, check, run the skill, repeat |
+| `run_jobs.py` | Runs whole jobs with the robot in the simulator and checks each one |
+| `watch.py` | Shows live what the model gets and answers. For a terminal of its own |
 | `score.py` | How often the model picks the right first skill, without moving the robot |
-| `jobs/` | `single_steps.yaml` (30 sentences), `multi_step.yaml` (10 jobs), `demo_script.yaml` (fixed calls, no model) |
+| `jobs/` | `single_steps.yaml` (30 sentences), `single_steps_robot.yaml` (3 short jobs), `multi_step.yaml` (10 jobs), `demo_script.yaml` (fixed calls, no model) |
 
 ## Install Ollama (once)
 Ollama is the program that runs the model on your own computer. The official install command from ollama.com:
@@ -27,6 +32,8 @@ Nav2 (`ros2 launch launch/nav.launch.py`) in a third.
 
     /usr/bin/python3 brain/brain.py --script brain/jobs/demo_script.yaml   # no model needed
     /usr/bin/python3 brain/brain.py "where are you?"                       # with the model
+    /usr/bin/python3 brain/run_jobs.py --only find_blue                    # a checked job; without --only: all 10
+    /usr/bin/python3 brain/watch.py                                        # in another terminal: what the model gets and says
     /usr/bin/python3 brain/score.py                                        # no simulator needed
     /usr/bin/python3 -m pytest tests/test_brain.py                         # no simulator, no Ollama
 
@@ -48,7 +55,8 @@ per line. `event` says what the line is:
 | `event` | Holds |
 |---|---|
 | `job` | command, model, the rules the model was given |
-| `answer` | what the model was sent (`prompt`, `image`) and said (`reply`), why it was rejected (`error`), `seconds` |
+| `answer` | what the model was sent (`prompt`) and said (`reply`), why it was rejected (`error`), `seconds` |
+| `seen` | the picture (`image`) and what the model saw in it (`text`) |
 | `start` | a skill began |
 | `skill` | skill, arguments, reason, `success`, `message`, `data`, picture taken (`image`), picture it was chosen from (`based_on`) |
 | `end` | `outcome` (done, gave_up, error, interrupted) and the last message |

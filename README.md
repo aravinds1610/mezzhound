@@ -1,34 +1,88 @@
-# Go2 with a D1 arm in Isaac Sim
+# Mezzhound
 
-Goal: a typed command makes the robot fetch a box from a shelf. Where it stands and what comes next: `Status.md`.
+A Unitree Go2 robot dog in a two-floor warehouse in Isaac Sim. You type a command such as "find the blue box", and a vision-language model (Qwen3-VL 4B) decides, step by step, where the robot goes and when it looks.
 
-| File | What it does |
+![Dark warehouse with an upper floor, a ramp with a landing, loaded racks on both floors, and the robot dog in the middle](images/warehouse.jpg)
+*The warehouse: racks on both floors, joined by a ramp. The robot stands in the middle with its arm folded.*
+
+**[Plan](quadruped-vlm-brain-project.md)** · **[Status and test results](Status.md)** · **[Open issues](Issues.md)** · **[How the brain works](brain/README.md)**
+
+## How it works
+
+Qwen only chooses the next skill from a fixed list. Tested code checks the choice and carries it out.
+
+```mermaid
+flowchart LR
+    you([Your command]) --> qwen[Qwen3-VL 4B<br>picks one skill]
+    qwen --> check[Check<br>skill and place exist?]
+    check --> go[go_to<br>Nav2 and ramp]
+    check --> look[look<br>camera picture]
+    check --> tell[where_am_i, report,<br>done, give_up]
+    go --> sim[(Isaac Sim<br>Go2 robot)]
+    look --> sim
+    sim --> history[History<br>what happened, what it saw]
+    tell --> history
+    history --> qwen
+```
+
+![A rack shelf seen by the robot, with a small blue cube in the middle and brown boxes on the right](images/blue_box.jpg)
+*What the robot's camera saw at the end of "find the blue box": the small blue cube on the upper floor.*
+
+The robot drives on a map that it made with its lidar: both floors and the ramp in one, 98.1% of the reachable floor.
+
+![Map of the ground floor, the ramp and the upper floor, and a side view of the heights](maps/layered.png)
+*Green: ground floor. Yellow: ramp. Blue: upper floor. Red: blocked.*
+
+## Run it
+
+You need Isaac Sim 6.2, ROS 2 Jazzy with Nav2, and [Ollama with the model](brain/README.md#install-ollama-once). A fresh copy of this repository does not run by itself: see "Files that are not in this repository" below.
+
+    ./run.sh --follow                                      # terminal 1: the simulator, camera behind the robot
+    ros2 launch launch/nav.launch.py rviz:=true            # terminal 2: Nav2 and a 3D view of both floors
+    /usr/bin/python3 brain/watch.py                        # terminal 3: what Qwen gets and answers
+    /usr/bin/python3 brain/brain.py "find the blue box"    # terminal 4: your command
+
+Without Qwen, straight to places by name:
+
+    /usr/bin/python3 scripts/go_to.py dock rack_U1 home
+
+## What works
+
+Everything was tested in the simulator only. Details are in [Status.md](Status.md).
+
+| Phase | Result |
 |---|---|
-| `config/layout.yaml` | Positions of everything in the building. Edit this, then rebuild |
-| `scripts/fetch_assets.py` | Downloads the NVIDIA pieces into `assets/nvidia/` |
-| `scripts/draw_plan.py` | Draws the 2D plan of both floors (`runs/plan.png`) and checks the robot has room at every place |
-| `scripts/build_robot.py` | Builds `worlds/go2_d1.usd`: NVIDIA's Go2 with the D1 arm fixed on its back, folded |
-| `scripts/build_world.py` | Builds `worlds/warehouse.usda`: hall, upper floor, ramp (or stairs), racks, boxes, robot |
-| `scripts/render_views.py` | Saves five pictures of the scene to `runs/view_*.png` |
-| `run.sh`, `scripts/run_sim.py` | Runs the simulator with the walking policy and the ROS 2 bridge |
-| `scripts/go2_policy.py` | The walking policy: what goes in, what comes out, the motor model |
-| `scripts/ground_rays.py` | Measures the ground height around the robot, for the policy |
-| `scripts/check_ros.py` | Pass/fail test: stand, walk, turn, stop, camera |
-| `scripts/climb_test.py` | Pass/fail test: from home up the ramp to the upper floor and back, turning in curves |
-| `scripts/arm_test.py` | Pass/fail test: 10 arm poses while the robot stands |
-| `scripts/map_live.py`, `launch/map_view.launch.py` | Builds the map of both floors from the lidar while driving, with RViz2 |
-| `scripts/check_lidar.py`, `scripts/check_coverage.py` | Pass/fail tests: lidar accuracy; is at least 97% of the floor in the map? |
-| `scripts/drive_route.py` | Drives a fixed route of `config/routes.yaml` |
-| `launch/nav.launch.py`, `config/nav2.yaml` | Nav2 and its settings. With `rviz:=true` both floors in 3D, with `view:=flat` the flat map in use |
-| `scripts/travel.py` | The whole trip to a place on either floor: Nav2, ramp, change of map, Nav2 |
-| `scripts/show_3d.py` | The 3D view for RViz2 |
-| `scripts/check_routes.py` | Pass/fail test without the simulator: every stop and every route |
-| `scripts/go_to.py` | Sends the robot to named places and measures how well it arrives |
-| `training/` | Continues the training of the walking policy; results in `Status.md` |
-| `scripts/go2_stair_test.py` | Many robots at once on test stairs or turning on the spot, to measure how reliable walking is |
-| `scripts/stair_test.py`, `scripts/stair_policy.py` | Old: the same for Spot, which could not climb these stairs |
+| Walk between the floors | 15 round trips over the ramp without a fall |
+| 1 and 2. Map of both floors and the ramp | 98.1% covered |
+| 3. Nav2 on each floor | 10 of 10 goals on each |
+| 4. Trips between the floors | 10 of 10 |
+| 5a. Skills called by a script | 12 of 12 steps |
+| 5b. Qwen, one-step commands | 30 of 30 test sentences, 3 of 3 with the robot |
+| 5c. Qwen, longer jobs | "Find the blue box" passed. The other 9 planned jobs were not run |
 
-## Run
+## What does not work yet
+
+The full list is in [Issues.md](Issues.md).
+
+| Problem | For now |
+|---|---|
+| The robot can't stand still: it drifts and can fall | The simulator's time stops while Qwen thinks. A real robot can't do that |
+| At the right rack, Qwen pointed to a blue crate instead of the small blue box | Open |
+| Qwen needs 20 to 26 s for a picture on the processor | It does not fit on an 8 GB graphics card next to Isaac Sim |
+| The arm moves on command, but picks nothing up | Planned for later |
+
+<details>
+<summary>Files that are not in this repository</summary>
+
+- **NVIDIA's robot, warehouse and lidar models** (1.1 GB): `scripts/fetch_assets.py` downloads them into `assets/nvidia/`. The lidar also needs `Isaac/Sensors/Ouster/OS0/` and `meshes/os0`.
+- **Walking policy and arm model:** their authors state no licence, so they can't be shared here. The sources are under "Versions and sources".
+- **The robot itself** (`worlds/go2_d1.usd`): `scripts/build_robot.py` builds it from those files.
+
+</details>
+
+<details>
+<summary>More commands: keyboard, tests, a new map, recordings</summary>
+
     ./run.sh                                             # terminal 1 (--record saves the path and what the policy sees)
     ros2 run teleop_twist_keyboard teleop_twist_keyboard # terminal 2: drive with the keyboard
     /usr/bin/python3 scripts/check_ros.py                # or: run the driving test
@@ -57,13 +111,53 @@ Make a new map:
     ros2 launch launch/map_view.launch.py                # terminal 2: Ctrl+C saves the map
     /usr/bin/python3 scripts/drive_route.py short        # terminal 3
 
-## Not working yet
+Checks of the brain:
+
+    /usr/bin/python3 brain/run_jobs.py --only find_blue    # one checked job with the robot; without --only: all 10
+    /usr/bin/python3 brain/score.py                        # the 30 test sentences, no simulator needed
+    /usr/bin/python3 -m pytest tests/test_brain.py         # no simulator, no Ollama
+
+</details>
+
+<details>
+<summary>What each file does</summary>
+
+| File | What it does |
+|---|---|
+| `config/layout.yaml` | Positions of everything in the building. Edit this, then rebuild |
+| `scripts/fetch_assets.py` | Downloads the NVIDIA pieces into `assets/nvidia/` |
+| `scripts/draw_plan.py` | Draws the 2D plan of both floors (`runs/plan.png`) and checks the robot has room at every place |
+| `scripts/build_robot.py` | Builds `worlds/go2_d1.usd`: NVIDIA's Go2 with the D1 arm fixed on its back, folded |
+| `scripts/build_world.py` | Builds `worlds/warehouse.usda`: hall, upper floor, ramp (or stairs), racks, boxes, robot |
+| `scripts/render_views.py` | Saves five pictures of the scene to `runs/view_*.png` |
+| `run.sh`, `scripts/run_sim.py` | Runs the simulator with the walking policy and the ROS 2 bridge |
+| `scripts/go2_policy.py` | The walking policy: what goes in, what comes out, the motor model |
+| `scripts/ground_rays.py` | Measures the ground height around the robot, for the policy |
+| `scripts/check_ros.py` | Pass/fail test: stand, walk, turn, stop, camera |
+| `scripts/climb_test.py` | Pass/fail test: from home up the ramp to the upper floor and back, turning in curves |
+| `scripts/arm_test.py` | Pass/fail test: 10 arm poses while the robot stands |
+| `scripts/map_live.py`, `launch/map_view.launch.py` | Builds the map of both floors from the lidar while driving, with RViz2 |
+| `scripts/check_lidar.py`, `scripts/check_coverage.py` | Pass/fail tests: lidar accuracy; is at least 97% of the floor in the map? |
+| `scripts/drive_route.py` | Drives a fixed route of `config/routes.yaml` |
+| `launch/nav.launch.py`, `config/nav2.yaml` | Nav2 and its settings. With `rviz:=true` both floors in 3D, with `view:=flat` the flat map in use |
+| `scripts/travel.py` | The whole trip to a place on either floor: Nav2, ramp, change of map, Nav2 |
+| `scripts/show_3d.py` | The 3D view for RViz2 |
+| `scripts/check_routes.py` | Pass/fail test without the simulator: every stop and every route |
+| `scripts/go_to.py` | Sends the robot to named places and measures how well it arrives |
+| `brain/` | The brain: Qwen chooses, the code checks and carries out. See `brain/README.md` |
+| `training/` | Continues the training of the walking policy; results in `Status.md` |
+| `scripts/go2_stair_test.py` | Many robots at once on test stairs or turning on the spot, to measure how reliable walking is |
+| `scripts/stair_test.py`, `scripts/stair_policy.py` | Old: the same for Spot, which could not climb these stairs |
+
+</details>
+
+<details>
+<summary>Limits of the walking and the arm</summary>
+
 - **Turning on the spot.** With the arm on, the robot sometimes falls after it: 11 of 64 in `go2_stair_test.py`. Turn while walking instead:
   64 of 64 stayed up. `climb_test.py` and `check_ros.py` do that.
 - **The staircase** (`stairs: kind: stairs` in `config/layout.yaml`): 5 round trips and 2 falls, both while turning on the landing.
 - **Standing still.** After a stop the robot sometimes walks off by itself. Give it the next goal soon, or stop the simulator.
-
-## Limits
 - Turning is capped at 0.5 rad/s in `run_sim.py`: with the arm on, the robot can tip over when it turns on the spot at 0.8 or more.
 - Turning on the spot always happens at 0.4 rad/s with a slight backward creep, whatever speed is asked: the policy ignores slow
   right turns and swings wide in fast ones.
@@ -74,8 +168,14 @@ Make a new map:
   The gripper opens at most 7.8 cm. The arm can also pass through itself and the robot, because collisions between the robot's own parts are off.
 - The policy is told the exact ground height around the robot, and `/odom` is the exact position. A real robot has neither.
 
-## Versions
+</details>
+
+<details>
+<summary>Versions and sources</summary>
+
 Isaac Sim 6.2.0, ROS 2 Jazzy, Ubuntu 24.04. From other people, see `SOURCE.txt` in each folder:
 - Walking policy: [go2-stairs-rl](https://github.com/qianen6/go2-stairs-rl), `assets/policies/go2_stairs`. No licence stated: don't publish the file.
 - D1 arm model: [D1Training](https://github.com/Lukasterixx/D1Training), `assets/d1_arm`. No licence stated: don't publish the files.
 - Go2 model and warehouse: NVIDIA, `assets/nvidia`.
+
+</details>

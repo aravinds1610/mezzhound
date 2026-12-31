@@ -76,15 +76,17 @@ class FakeOllama:
 
     def __init__(self, *replies, delay=0.0):
         self.replies, self.requests, self.delay = list(replies), [], delay
+        self.looks, self.sees = [], {"objects": ["small blue cube, centre"]}     # questions about a picture are kept apart
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self):
                 assert self.path == "/api/chat"
                 request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                fake.requests.append(request)
+                about_picture = request["format"] == brain.SEEN
+                (fake.looks if about_picture else fake.requests).append(request)
                 time.sleep(fake.delay)
-                reply = fake.replies.pop(0) if len(fake.replies) > 1 else fake.replies[0]
+                reply = fake.sees if about_picture else fake.replies.pop(0) if len(fake.replies) > 1 else fake.replies[0]
                 if callable(reply):
                     reply = reply(request)
                 if isinstance(reply, tuple):
@@ -198,6 +200,30 @@ def test_schema_has_exactly_the_skills_and_places():
     print(f"system prompt: {len(prompt)} characters, places: {NAMES}")
 
 
+def test_time_stands_still_only_while_the_model_thinks():
+    did = []
+
+    class Model:
+        tries = 2
+
+        def __call__(self, messages):
+            did.append("think")
+            if messages == "broken":
+                raise brain.ModelTimeout("too slow")
+            return "answer"
+
+    ask = brain.Paused(Model(), lambda on: did.append(on) or True)
+    assert ask("hello") == "answer" and ask.tries == 2 and did == [True, "think", False]
+    did.clear()
+    with pytest.raises(brain.ModelTimeout):
+        ask("broken")
+    assert did == [True, "think", False]                                  # it goes on also after an error
+    did.clear()
+    with pytest.raises(brain.ModelError, match="/pause"):
+        brain.Paused(Model(), lambda on: False)("hello")
+    assert did == []                                                      # no thinking while the robot could drift
+
+
 def test_a_new_skill_needs_only_an_entry(tmp_path, ollama):
     found = []
 
@@ -211,7 +237,7 @@ def test_a_new_skill_needs_only_an_entry(tmp_path, ollama):
     assert code == 0 and found == ["blue box"]
     assert "find(description)" in fake.requests[0]["messages"][0]["content"]
     assert fake.requests[0]["format"]["anyOf"][-1]["properties"]["skill"]["enum"] == ["find"]
-    assert "images" in fake.requests[1]["messages"][1]
+    assert len(fake.looks) == 1 and "I see: small blue cube, centre" in fake.requests[1]["messages"][1]["content"]
 
 
 # ---- the loop
@@ -355,7 +381,7 @@ def test_a_crashing_skill_is_a_failure(tmp_path, ollama):
 
 def test_ollama_not_running(tmp_path):
     """The real command line, with the real robot skills."""
-    done = subprocess.run([sys.executable, str(BRAIN / "brain.py"), "go to the dock", "--host", f"http://127.0.0.1:{closed_port()}",
+    done = subprocess.run([sys.executable, str(BRAIN / "brain.py"), "go to the dock", "--no-pause", "--host", f"http://127.0.0.1:{closed_port()}",
                            "--runs", str(tmp_path)], capture_output=True, text=True, timeout=30)
     print(done.stderr)
     assert done.returncode == 1 and "cannot reach Ollama" in done.stderr and "Traceback" not in done.stderr
@@ -402,13 +428,24 @@ def test_what_is_sent(tmp_path, ollama):
         assert request["format"] == brain.answer_schema(test_skills([]), PLACES)
         assert [m["role"] for m in request["messages"]] == ["system", "user"]
     sent = [r["messages"][1].get("images") for r in fake.requests]
-    assert [bool(s) for s in sent] == [False, False, True, False]
-    size = Image.open(io.BytesIO(base64.b64decode(sent[2][0]))).size
+    assert not any(sent) and len(fake.looks) == 1                         # the picture goes with its own question only
+    [question] = fake.looks[0]["messages"]
+    size = Image.open(io.BytesIO(base64.b64decode(question["images"][0]))).size
+    assert question["content"] == brain.SEE and fake.looks[0]["options"]["num_gpu"] == 0
     last = fake.requests[-1]["messages"][1]["content"]
     print(f"picture sent at {size}; last prompt:\n{last}")
     assert size == (640, 480)
     assert "Command: look and report" in last and "3. report(text=blue) [your reason: I see blue] -> ok" in last
-    assert [e["image"] for e in events(log, "answer")] == [None, None, "turn02.jpg", None]
+    assert "2. look()" in last and "I see: small blue cube, centre" in last       # still known two turns later
+    [seen] = events(log, "seen")
+    assert seen["image"] == "turn02.jpg" and seen["turn"] == 2
+
+
+def test_a_picture_the_model_cannot_describe(tmp_path, ollama):
+    fake = ollama(call("look"), DONE)
+    fake.sees = "no json"
+    code, _, log, _ = go(tmp_path, "look", "--host", fake.host)
+    assert code == 0 and "could not make out" in fake.requests[1]["messages"][1]["content"]
 
 
 def test_ollama_that_disappears_during_a_job(tmp_path, ollama):
@@ -442,13 +479,13 @@ def test_a_machine_that_does_not_answer_fails_fast(tmp_path, monkeypatch, capsys
 def test_log_is_complete(tmp_path, ollama):
     fake = ollama(call("look", "see"), GO, DONE)
     code, folder, log, _ = go(tmp_path, "look then dock", "--host", fake.host)
-    assert [e["event"] for e in log] == ["job", "answer", "start", "skill", "answer", "start", "skill", "answer", "start", "skill", "end"]
+    assert [e["event"] for e in log] == ["job", "answer", "start", "skill", "seen", "answer", "start", "skill", "answer", "start", "skill", "end"]
     job, end = log[0], log[-1]
     assert job["command"] == "look then dock" and job["model"] and job["system_prompt"] and job["max_turns"] == 15
     for e in events(log, "skill"):
         assert set(e) >= {"turn", "skill", "args", "reason", "success", "message", "data", "image", "based_on", "seconds", "time"}
     for e in events(log, "answer"):
-        assert set(e) >= {"turn", "attempt", "prompt", "reply", "error", "seconds", "image"}
+        assert set(e) >= {"turn", "attempt", "prompt", "reply", "error", "seconds"}
     first, second = events(log, "skill")[:2]
     assert first["image"] == "turn01.jpg" and (folder / "turn01.jpg").read_bytes() == jpeg()
     assert second["based_on"] == "turn01.jpg"
