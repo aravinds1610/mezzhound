@@ -16,6 +16,12 @@ Goal: a typed command makes the robot fetch a box from a shelf. Where it stands 
 | `scripts/check_ros.py` | Pass/fail test: stand, walk, turn, stop, camera |
 | `scripts/climb_test.py` | Pass/fail test: from home up the ramp to the upper floor and back, turning in curves |
 | `scripts/arm_test.py` | Pass/fail test: 10 arm poses while the robot stands |
+| `scripts/map_live.py`, `launch/map_view.launch.py` | Builds the map of both floors from the lidar while driving, with RViz2 |
+| `scripts/check_lidar.py`, `scripts/check_coverage.py` | Pass/fail tests: lidar accuracy; is at least 97% of the floor in the map? |
+| `scripts/drive_route.py` | Drives a fixed route of `config/routes.yaml` |
+| `launch/nav.launch.py`, `config/nav2.yaml` | Nav2 on one floor |
+| `scripts/check_routes.py` | Pass/fail test without the simulator: every stop and every route |
+| `scripts/go_to.py` | Sends the robot to named places and measures how well it arrives |
 | `training/` | Continues the training of the walking policy; results in `Status.md` |
 | `scripts/go2_stair_test.py` | Many robots at once on test stairs or turning on the spot, to measure how reliable walking is |
 | `scripts/stair_test.py`, `scripts/stair_policy.py` | Old: the same for Spot, which could not climb these stairs |
@@ -32,12 +38,24 @@ After editing `config/layout.yaml`:
     /usr/bin/python3 scripts/draw_plan.py
     ~/husky_isaac_terrain/.venv/bin/python scripts/build_world.py
 
+Drive to places by name:
+
+    ./run.sh --headless                                  # terminal 1
+    ros2 launch launch/nav.launch.py rviz:=true          # terminal 2 (floor:=upper for the upper floor)
+    /usr/bin/python3 scripts/go_to.py dock rack_G1 home  # terminal 3
+
+Make a new map:
+
+    ./run.sh --headless --lidar                          # terminal 1
+    ros2 launch launch/map_view.launch.py                # terminal 2: Ctrl+C saves the map
+    /usr/bin/python3 scripts/drive_route.py short        # terminal 3
+
 ## Not working yet
 - **Turning on the spot.** With the arm on, the robot sometimes falls after it: 11 of 64 in `go2_stair_test.py`. Turn while walking instead:
   64 of 64 stayed up. `climb_test.py` and `check_ros.py` do that.
 - **The staircase** (`stairs: kind: stairs` in `config/layout.yaml`): 5 round trips and 2 falls, both while turning on the landing.
-- **Navigation.** `launch/nav.launch.py`, `scripts/map_node.py`, `scripts/go_to.py`, `config/locations.yaml` and
-  `worlds/obstacles.yaml` still describe the old single-aisle scene. Don't launch them in this building.
+- **Standing still.** After a stop the robot sometimes walks off by itself. Give it the next goal soon, or stop the simulator.
+- **Navigation between the floors.** Nav2 drives on one floor at a time. The way over the ramp is `scripts/drive_route.py up`.
 
 ## Limits
 - Turning is capped at 0.5 rad/s in `run_sim.py`: with the arm on, the robot can tip over when it turns on the spot at 0.8 or more.

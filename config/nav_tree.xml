@@ -1,0 +1,17 @@
+<!-- For each goal (a list of poses: the start of the straight run-in, then the place): plan once, follow the route. If that fails: wait 3 s and plan again from where the robot is, at most 3 more times.
+     No spinning, no backing up. Not planned again on the way: a new route from a spot beside the old one can start with a full circle. -->
+<root BTCPP_format="4" main_tree_to_execute="MainTree">
+  <BehaviorTree ID="MainTree">
+    <RecoveryNode number_of_retries="3" name="PlanAndDrive">
+      <Sequence>
+        <ComputePathThroughPoses goals="{goals}" path="{path}" planner_id="GridBased" error_code_id="{compute_path_error_code}"/>
+        <FollowPath path="{path}" controller_id="FollowPath" error_code_id="{follow_path_error_code}"/>
+      </Sequence>
+      <Sequence>
+        <ClearEntireCostmap name="ClearLocal" service_name="local_costmap/clear_entirely_local_costmap"/>
+        <ClearEntireCostmap name="ClearGlobal" service_name="global_costmap/clear_entirely_global_costmap"/>
+        <Wait wait_duration="3.0"/>
+      </Sequence>
+    </RecoveryNode>
+  </BehaviorTree>
+</root>

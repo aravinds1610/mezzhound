@@ -3,16 +3,16 @@ Panels:
 Visualization Manager:
   Class: ""
   Displays:
-    - {Class: rviz_default_plugins/Map, Name: Map, Enabled: true, Value: true, Alpha: 0.7, Color Scheme: map, Topic: {Value: /map, Durability Policy: Transient Local, Reliability Policy: Reliable, History Policy: Keep Last, Depth: 1}}
-    - {Class: rviz_default_plugins/Map, Name: Costmap, Enabled: true, Value: true, Alpha: 0.4, Color Scheme: costmap, Topic: {Value: /global_costmap/costmap, Durability Policy: Transient Local, Reliability Policy: Reliable, History Policy: Keep Last, Depth: 1}}
-    - {Class: rviz_default_plugins/Path, Name: Route, Enabled: true, Value: true, Color: 25; 255; 0, Line Style: Billboards, Line Width: 0.04, Topic: {Value: /plan}}
-    - {Class: rviz_default_plugins/Polygon, Name: Spot outline, Enabled: true, Value: true, Color: 255; 170; 0, Topic: {Value: /local_costmap/published_footprint}}
-    - {Class: rviz_default_plugins/TF, Name: TF, Enabled: true, Value: true, Marker Scale: 0.6}
-    - {Class: rviz_default_plugins/Image, Name: Front camera, Enabled: true, Value: true, Topic: {Value: /front_cam/image_raw}}
-  Global Options: {Fixed Frame: map, Frame Rate: 30, Background Color: 48; 48; 48}
+    - {Class: rviz_default_plugins/Map, Name: Flat map, Enabled: true, Value: true, Alpha: 1, Color Scheme: map, Draw Behind: true, Topic: {Value: /map, Durability Policy: Transient Local, Reliability Policy: Reliable, History Policy: Keep Last, Depth: 1}, Update Topic: {Value: /map_updates}}
+    - {Class: rviz_default_plugins/Map, Name: Distance to obstacles, Enabled: true, Value: true, Alpha: 0.35, Color Scheme: costmap, Draw Behind: true, Topic: {Value: /global_costmap/costmap, Durability Policy: Transient Local, Reliability Policy: Reliable, History Policy: Keep Last, Depth: 1}, Update Topic: {Value: /global_costmap/costmap_updates}}
+    - {Class: rviz_default_plugins/Path, Name: Planned route, Enabled: true, Value: true, Color: 60; 220; 90, Line Style: Billboards, Line Width: 0.06, Topic: {Value: /plan, Durability Policy: Volatile, Reliability Policy: Reliable, History Policy: Keep Last, Depth: 1}}
+    - {Class: rviz_default_plugins/Polygon, Name: Robot outline, Enabled: true, Value: true, Color: 255; 170; 0, Topic: {Value: /global_costmap/published_footprint, Durability Policy: Volatile, Reliability Policy: Reliable, History Policy: Keep Last, Depth: 1}}
+    - {Class: rviz_default_plugins/PointStamped, Name: Point it aims at, Enabled: true, Value: true, Color: 255; 60; 60, Radius: 0.08, Topic: {Value: /lookahead_point, Durability Policy: Volatile, Reliability Policy: Reliable, History Policy: Keep Last, Depth: 1}}
+    - {Class: rviz_default_plugins/TF, Name: Robot axes, Enabled: true, Value: true, Marker Scale: 1.0, Show Names: false, Show Arrows: false, Show Axes: true, Frames: {All Enabled: false, base_link: {Value: true}}}
+  Global Options: {Fixed Frame: map, Frame Rate: 30, Background Color: 20; 23; 28}
   Tools:
     - {Class: rviz_default_plugins/MoveCamera}
     - {Class: rviz_default_plugins/SetGoal, Topic: {Value: /goal_pose}}
   Views:
-    Current: {Class: rviz_default_plugins/TopDownOrtho, Name: Current View, Scale: 60, X: 3, Y: 0, Angle: 0}
-Window Geometry: {Width: 1400, Height: 900}
+    Current: {Class: rviz_default_plugins/TopDownOrtho, Name: Current View, Scale: 28, Angle: 0, X: 0, Y: 3}
+Window Geometry: {Width: 1200, Height: 1000}

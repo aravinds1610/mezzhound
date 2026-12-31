@@ -21,3 +21,10 @@ short:                        # phase 1: up the ramp, once around the upper floo
   - [3.85, 4.75, 0]
   - [3.85, -0.25, 0]
   - [-2.0, -2.0, 0]
+
+up:                           # from the ground floor to the upper floor, for testing Nav2 up there
+  - [3.85, -0.25, 0]
+  - [3.85, 4.75, 0]
+  - [-5.45, 4.75, 1.65]
+  - [-5.45, 6.25, 1.65]
+  - [3.85, 6.25, 3.3]

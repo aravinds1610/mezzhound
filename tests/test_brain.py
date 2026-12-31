@@ -728,12 +728,12 @@ def test_look_waits_for_the_first_picture(ros):
 
 @pytest.mark.parametrize("position, floor, place, distance", [
     ((-2.0, -2.0, 0.335), "ground", "home", 0.0),
-    ((-5.0, -7.0, 0.30), "ground", "dock", 0.6),
-    ((6.2, 12.4, 0.40), "ground", "rack_G2", 0.0),
-    ((6.2, 12.4, 3.635), "upper", "rack_U2", 0.0),          # the same spot, one floor up
-    ((2.4, 6.0, 3.55), "upper", "stairs_top", 0.25),
-    ((-1.0, 4.75, 0.9), "ramp", "stairs_bottom", 3.4),
-    ((-5.75, 5.5, 1.985), "ramp", "stairs_top", 8.18),      # the landing, 1.65 m up
+    ((-5.0, -7.4, 0.30), "ground", "dock", 0.6),
+    ((5.4, 12.4, 0.40), "ground", "rack_G2", 0.0),
+    ((5.4, 12.4, 3.635), "upper", "rack_U2", 0.0),          # the same spot, one floor up
+    ((3.25, 6.0, 3.55), "upper", "stairs_top", 0.25),
+    ((-1.0, 4.75, 0.9), "ramp", "stairs_bottom", 4.25),
+    ((-5.75, 5.5, 1.985), "ramp", "stairs_top", 9.03),      # the landing, 1.65 m up
 ])
 def test_where_am_i(ros, position, floor, place, distance):
     robot, fake = ros

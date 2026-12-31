@@ -1,6 +1,6 @@
 # Quadruped mobile manipulator with a VLM brain (Isaac Sim)
 
-*Project plan · Ad · 22 Dec 2026, revised 31 Dec 2026 · status: walking, lidar and the layered map done, the full mapping run is next. Test results: `Status.md` · open problems: `Issues.md`*
+*Project plan · Ad · 22 Dec 2026, revised 31 Dec 2026 · status: walking, lidar and the map done (98.1% covered), Nav2 on each floor done, changing floors is next. Test results: `Status.md` · open problems: `Issues.md`*
 
 ---
 
@@ -291,8 +291,8 @@ Each phase ends with something you can **see working** before the next one start
 | **Walk** ✅ | Go2 with the arm folded, between both floors, driven by `cmd_vel` | `climb_test.py --trips 5` passes: done 27 Dec, over the ramp |
 | **Lidar** ✅ | 3D lidar on the head (`./run.sh --lidar`) | `check_lidar.py` passes: done 30 Dec, floor and walls within 0.4 cm, one ramp trip without a fall |
 | **1. Layered map** ✅ | Lidar points become one map of both floors and the ramp, shown live in RViz2 | It matches the 3D model on a short drive: done 31 Dec, 98.1% covered |
-| **2. Mapping run** | The robot drives both floors and the ramp; the layered map is saved and two flat maps exported | At least 97% coverage, ramp included |
-| **3. Nav2 per floor** | Load a flat map and drive to named places, turning in curves | 9 of 10 goals reached on each floor |
+| **2. Mapping run** ✅ | The robot drives both floors and the ramp; the layered map is saved and two flat maps exported | At least 97% coverage, ramp included: done 31 Dec, 98.1% |
+| **3. Nav2 per floor** ✅ | Load a flat map and drive to named places, turning in curves | 9 of 10 goals reached on each floor: done 31 Dec, 10 and 9 of 10 |
 | **4. Between floors** | `go_to(place)`: Nav2 → ramp routine → switch map → Nav2, with a clear result | 9 of 10 trips between the floors, both directions |
 | **5a. Skills** | `go_to`, `look`, `where_am_i`, `report`, `done`, `give_up`, called by a scripted fake brain | The scripted job runs from start to finish |
 | **5b. Qwen, single steps** | Qwen replaces the script for one-step commands | It picks the right skill for a fixed list of test sentences |
@@ -302,6 +302,32 @@ Each phase ends with something you can **see working** before the next one start
 Phases 1 to 4 need no AI model. A phase counts as done only when its test passes in the simulator, whatever was prepared for it beforehand.
 
 **Order of work:** the map builder (1), the coverage check (2) and the skills and brain (5a, 5b) don't need a moving robot, so they are built in parallel, on recorded lidar data, the 3D model and scripted replies. The mapping run (2), Nav2 (3) and changing floors (4) are built and tested in Isaac Sim, one after the other.
+
+### Phase 3 in detail: Nav2 on each floor (planned and done 31 Dec 2026)
+
+**Goal:** give Nav2 the name of a place on the robot's own floor, and it plans a route on the flat map and drives there. Changing floors is phase 4.
+
+| Step | What happens | Simulator | Passes when |
+|---|---|---|---|
+| **3.1 Stops** ✅ | Move the stops back | no | From 25 cm past every stop the robot can curve away (0.9 m radius) with at least 0.15 m to spare |
+| **3.2 Routes only** ✅ | New Nav2 settings and launch file; Nav2 plans between all places of a floor, nothing drives | no | A route for all 30 pairs on the ground floor and 12 on the upper floor; no curve tighter than 0.8 m, always 0.10 m or more from the robot's outline to anything solid |
+| **3.3 First drive** ✅ | `home` to `dock` and back, seen in RViz2 | yes | Arrives, no fall, at most 0.25 m beside the route |
+| **3.4 Ground floor** ✅ | 10 goals in a row, including every place | yes | 9 of 10 reached |
+| **3.5 Upper floor** ✅ | `drive_route.py` takes the robot up, then 10 goals in a row | yes | 9 of 10 reached |
+
+**Reached** means: the robot's middle within 0.25 m and 20 degrees of the place, no fall, and nothing touched on the way. The test script measures this from `/odom` and the building's 3D model; Nav2's own "succeeded" doesn't count. One fall or one touch fails the whole step.
+
+| Part of Nav2 | Choice | Why |
+|---|---|---|
+| Map | `maps/ground.yaml` or `maps/upper.yaml`; unknown floor is closed | Checked maps only |
+| Position | From the simulator, as now | No SLAM yet |
+| Route planner | Smac Hybrid-A*, forwards only ("Dubins"), curves of 0.8 m or wider | The robot falls when it turns on the spot. On the recorded drive it managed 0.5 to 0.6 m, so 0.8 m leaves room to correct |
+| Route follower | Regulated Pure Pursuit, up to 0.5 m/s and 0.5 rad/s, turning on the spot and reversing off | Aims at a point on the route ahead and slows down in curves |
+| When stuck | Wait, plan again, then report failure. No spinning, no backing up | Both are untested or unsafe with this walking policy |
+
+**What changed on the way:** the stops moved back 0.8 to 0.9 m instead of 0.6 m, because the robot may stand 25 cm past a stop and must still get away. The two ramp stops moved as well. Every route now passes a point 1.2 m before the stop and ends straight, and Nav2 plans once per goal instead of all the time.
+
+**Not in phase 3:** changing floors, and obstacles that are not in the map. Live obstacles come right after 3.5, because the brain's "blocked path" job needs them.
 
 ---
 

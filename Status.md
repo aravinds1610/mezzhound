@@ -2,7 +2,7 @@
 
 **Goal:** a Go2 robot dog finds its way between two warehouse floors in Isaac Sim, with a vision-language model (Qwen) deciding what to do next. Picking up boxes with its D1 arm comes later.
 
-**Now:** the robot walks between the floors over a ramp and builds a map of both floors and the ramp with its lidar. It can't navigate by itself yet.
+**Now:** the robot walks between the floors over a ramp and builds a map of both floors and the ramp with its lidar. It drives by itself to named places on the floor it is on.
 
 Plan: `quadruped-vlm-brain-project.md` · Open problems: `Issues.md` · How to run everything: `README.md`
 
@@ -13,8 +13,8 @@ Plan: `quadruped-vlm-brain-project.md` · Open problems: `Issues.md` · How to r
 | Walk between the floors over ROS 2 | Done 27 Dec, over the ramp. The staircase is not reliable |
 | Lidar | Done 30 Dec |
 | 1. Layered map of both floors and the ramp | **Done 31 Dec**, live in the simulator |
-| 2. Mapping run, at least 97% coverage | The short drive already reached 98.1%. Open: a longer route for the places not seen yet |
-| 3. Nav2 on each floor | Not started. Nav2 packages installed |
+| 2. Mapping run, at least 97% coverage | **Done 31 Dec**, 98.1%. Not seen: some floor behind crates, marked unknown |
+| 3. Nav2 on each floor | **Done 31 Dec**: 10 of 10 goals on the ground floor, 9 of 10 on the upper floor |
 | 4. `go_to` between the floors | Not started |
 | 5. Skills, then Qwen as the brain | Prepared: brain code written, `look` and `where_am_i` work in the simulator. Qwen picks the right skill in the test sentences. Waits for `go_to` (phase 4) |
 | Later: arm | Moves on command. Picking not started |
@@ -87,6 +87,19 @@ The robot drove the route `short` (up the ramp, round the upper floor, back) in 
 | `tests/test_layered_map.py`, `tests/test_coverage.py` | 21 of 21 and 23 of 23 |
 | Largest places not seen yet | Ground floor: 6 m² behind the crates in the south-east, 2 m² beside the ramp's landing |
 
+### Nav2 on each floor (31 Dec)
+
+"Reached" is measured from the robot's true position once it stands: within 0.25 m and 20 degrees, no fall, nothing touched.
+
+| Test | Result |
+|---|---|
+| `check_routes.py`, no simulator | PASS: all 84 routes found, also from 25 cm past a stop. Tightest curve 0.86 m, at least 0.18 m from anything solid |
+| Ground floor, 10 goals | **PASS, 10 of 10.** 6 to 17 cm off, at most 13 degrees; at least 48 cm from anything solid |
+| Upper floor, 10 goals | **PASS, 9 of 10, with little to spare.** 7 to 19 cm off. The miss: 22 degrees instead of 20. At least 52 cm from anything solid |
+| Falls | None in any Nav2 run |
+
+One run each with the final settings. The ground floor needed four tries (2, 6 and 7 of 10 before); what was wrong each time is in `Issues.md` under "Solved".
+
 ### Brain (30 Dec, robot not moving)
 
 | Test | Result |
@@ -114,6 +127,30 @@ The robot drove the route `short` (up the ramp, round the upper floor, back) in 
 | Likely reasons | The policy's authors call stopping its weakest behaviour, and it never had an arm. The hind feet are only 11 cm apart on flat ground (normal: 34 cm). Not proven |
 | Tried without success | Moving the legs to a standing pose after a stop; firmer joints |
 | Helped a little | Mounting the arm further forward |
+
+## The limp (31 Dec)
+
+Straight walk at 0.5 m/s in the warehouse, measured from the joints 50 times a second.
+
+| | With the arm | Arm 98% lighter |
+|---|---|---|
+| Hardest any leg motor worked | 42% of its limit | 26% |
+| Body | Tail sags, nose up 13 degrees | Nose up 3 degrees |
+| Front feet lift | About 1 cm or less | Same |
+| Hind feet lift | 5.5 cm | 4 cm |
+| Hind feet apart | 11 cm | 11 cm |
+
+- **Cause:** the uneven steps and the narrow hind feet come from the policy, because they stay when the weight is gone. The weight adds the sag. The motors are strong enough, and the feet don't slip.
+- **Tried:** a published policy for a Go2 with a Z1 arm (`m3/go2z1-walking-rsl-rl-v2`, Apache-2.0, flat ground only). Its undocumented input order was worked out from the weights.
+
+| Test, 32 robots each | Current policy | Go2 + Z1 policy |
+|---|---|---|
+| Turn on the spot 4 s, then stand 15 s | 27 of 32 (2 fell, 3 left their lane) | 31 of 32 (1 fell) |
+| Curve 6 s, then stand 5 s | 30 of 32 (2 left their lane) | 32 of 32 |
+| 17 degree ramp, 12 robots | Climbs it (see above) | **0 of 12** |
+| Straight walk | Straight, tail sagging | Crouched, one hind leg dragging, drifts to the side, motors at their limit |
+
+**Not used:** it can't climb the ramp and walks worse.
 
 ## Our own training (27 Dec): not used
 

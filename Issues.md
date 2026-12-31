@@ -10,14 +10,13 @@ Things that are wrong, missing or untested, and when to deal with them. Test res
 | # | Issue | How sure | What to do | Phase |
 |---|---|---|---|---|
 | 1 | The robot can fall when it turns on the spot, or when it stands after a stop | Seen: 11 of 64 fell | Drive in curves only, radius 0.6 m or more. Nav2's spin recovery off | 3, 4 |
+| 29 | The robot limps: front feet lift 1 cm or less, hind feet 5.5 cm and only 11 cm apart, tail sagging under the arm | Measured. It is the policy's habit, not weak motors. That it makes turns less stable is likely, not proven | Left as it is for now (decided 31 Dec): drive in curves. Possible fix later: train a policy for this robot, with its arm, on flat ground and ramps | later |
 | 2 | The walking policy doesn't see walls, edges or columns | Seen | The map must mark every edge and railing; the coverage check also tests for floor that is wrongly marked free | 1, 2 |
-| 3 | At the rack stops the robot faces the rack with 0.96 m of space. Curving away forwards needs about 0.87 m | Calculated | Try it early in phase 3. If it is too tight, turn the stops side-on in `config/layout.yaml` (this also helps the arm, see 9) | 3 |
-| 4 | The Nav2 files still describe the old one-aisle scene with Spot: `config/nav2.yaml`, `launch/nav.launch.py`, `config/locations.yaml`, `scripts/map_node.py`, `scripts/go_to.py`, `worlds/obstacles.yaml` | Seen | Don't launch them. Replace them in phase 3 | 3 |
 | 5 | Stopping `run.sh` by its process number leaves the simulator itself running. Two simulators then send on the same ROS topics and mix up every test | Seen on 30 Dec | Stop the whole process group, and check that nothing is left before starting again. Better: let `run.sh` do this itself | 1 |
 | 19 | The robot walks slower than told: 1.29 to 1.62 m where 2.0 m was asked, start-up included | Seen in 3 runs of `check_ros.py`, cause not known | Nav2 must steer by the real position, not by the asked speed, and must allow enough time | 3 |
-| 20 | After a stop the robot sometimes keeps shuffling: 5.8 cm in one second, in 1 of 3 runs | Seen, cause not known | Allow for it in the arrival check (0.25 m is planned). Look at it again before picking | 3, arm |
+| 20 | Told to stand, the robot sometimes walks off by itself: about 8 m in a minute, blind to walls and edges. In the test hall about 1 in 3 robots lost their place or fell within 30 s after a curve | Seen twice in the warehouse and on 32 robots. It is the walking policy. Two fixes failed: holding the legs still (it falls: 5 of 32 stayed up instead of 26), steering it back to its spot (24 of 32 instead of 22) | Send the next goal soon after arriving. Decide before phase 5: the robot has to stand while Qwen thinks (2 to 3.5 s) and looks | 4, 5, arm |
 | 24 | Where the lidar has seen little, the map can be wrong at edges. With only 1 point in 6 kept, 82 cells beyond the upper floor's railing and 32 on the ramp came out free; with all points, none | Seen on the recorded drive | Never use a map that `scripts/check_coverage.py` has not passed. Don't thin the lidar data | 2, 3 |
-| 26 | On the way the robot was up to 80 cm beside the line it should follow | Seen in the live drive, on a route with 2.5 m of room | Too much for narrow places. Nav2 needs its own accuracy test before it goes near racks and railings | 3 |
+| 26 | On the upper floor the robot swings up to 74 cm beside its route (ground floor: 39 cm at most) and heading errors reach 22 degrees. In curves of the same size it walks 0.3 m/s there instead of 0.4, wobbles, and turns too tightly | Seen in one 10 goal run (`runs/nav_drives.png`). Cause not known. It still kept 52 cm from everything | Before phase 4: drive the same curve on both floors and compare what the walking policy gets to see | 4 |
 | 27 | The rule for lidar timing was measured on this simulator version, at one render rate | Seen on 2 recordings and confirmed live | After changing Isaac Sim or the render rate, run `scripts/check_lidar.py` and the coverage check again | all |
 | 25 | While the robot is still at the top of the ramp, the upper floor is measured 7 cm too low; it corrects itself once the robot is on it | Seen on the recording | Don't save the map while the robot is on the ramp | 1, 2 |
 
@@ -49,12 +48,16 @@ Things that are wrong, missing or untested, and when to deal with them. Test res
 | # | Issue | What to do |
 |---|---|---|
 | 28 | `tests/test_layered_map.py` needs recordings in `runs/`, which is not on GitHub: it can't run on a fresh copy | Decide whether to publish the small one (`map_short.npz`, 6 MB) or record again after cloning |
-| 15 | `README.md` doesn't mention the lidar: `./run.sh --lidar`, `scripts/check_lidar.py`, `scripts/cloud.py`, and the extra download (`Isaac/Sensors/Ouster/OS0/` and `meshes/os0`) | Phase 1 is done: add it now, with `launch/map_view.launch.py`, `scripts/drive_route.py` and `scripts/check_coverage.py` |
+| 15 | `README.md` doesn't mention the extra download for the lidar (`Isaac/Sensors/Ouster/OS0/` and `meshes/os0`) | Add it to `scripts/fetch_assets.py` or the README |
 
 ## Solved
 
 | Issue | Solution | Date |
 |---|---|---|
+| 3: seven stops were too close to what they face, and the two at the ramp as well | Moved back, `stairs_top` now faces the ramp. `scripts/check_routes.py` tests every stop, also for a robot standing 25 cm too far | 31 Dec |
+| 4: the Nav2 files described the old Spot scene | Rewritten for this building; three old files deleted | 31 Dec |
+| The robot overshot its stops by up to 61 cm | Every route ends with 1.2 m straight, and the stop command comes one braking distance (0.4 m) early | 31 Dec |
+| The robot swung 30 degrees to both sides of its route | It answers a turn command late: the controller now aims 1.0 m ahead instead of 0.6 m | 31 Dec |
 | 6: Ollama was not installed | Version 0.40.26 with `qwen3-vl:4b-instruct` | 30 Dec |
 | 21: would Qwen stay off the graphics card? | Yes: `ollama ps` says 100% CPU, and it takes no graphics memory | 30 Dec |
 | 22: does the answer format work? | Yes: every one of 42 sentences got a usable answer | 30 Dec |

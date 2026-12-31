@@ -1,4 +1,0 @@
-# Written by build_world.py. Fixed objects: [x min, y min, x max, y max] in metres.
-shelf_A: [2.225, 1.325, 6.775, 1.875]
-shelf_B: [2.225, -1.875, 6.775, -1.325]
-table: [-0.600, -3.200, 0.600, -2.600]
