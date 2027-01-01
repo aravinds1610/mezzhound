@@ -309,7 +309,7 @@ Each phase ends with something you can **see working** before the next one start
 | **5b. Qwen, single steps** ✅ | Qwen replaces the script for one-step commands | It picks the right skill for a fixed list of test sentences: done 31 Dec, 30 of 30 |
 | **5c. Qwen, full brain** ✅ | Multi-step jobs, such as "find the blue box" | 8 of 10 test jobs, including one with a blocked path. Counted as done 31 Dec by decision, after "find the blue box" passed; the other 9 jobs were not run |
 | **6. Proper stance on the ramp and stairs** ✅ | A published policy that climbs without limping; no training | See "Phase 6 and 7 in detail" |
-| **7. Arm** | `find`, `pick` and `place` as extra skills: front camera, known box size, inverse kinematics | See "Phase 6 and 7 in detail" |
+| **7. Arm** ✅ | `find`, `pick` and `place` as extra skills: front camera, known box size, inverse kinematics | See "Phase 6 and 7 in detail" |
 
 Phases 1 to 4 need no AI model. A phase counts as done only when its test passes in the simulator, whatever was prepared for it beforehand.
 

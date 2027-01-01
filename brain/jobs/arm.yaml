@@ -12,3 +12,7 @@
 - name: find_and_bring_green
   command: "find the green box and bring it to the dock"
   check: {looked_at: [rack_G2], visited: [rack_G2, dock], arm: [green, put_down], ends: done}
+
+- name: bring_blue
+  command: "bring the blue box from upstairs to the dock"
+  check: {visited: [rack_U1, dock], arm: [blue, put_down], ends: done}

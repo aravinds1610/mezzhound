@@ -1,6 +1,9 @@
 # Mezzhound
 
-A Unitree Go2 robot dog in a two-floor warehouse in Isaac Sim. You type a command such as "find the blue box", and a vision-language model (Qwen3-VL 4B) decides, step by step, where the robot goes and when it looks.
+A Unitree Go2 robot dog in a two-floor warehouse in Isaac Sim. You type a command such as "bring the blue box from upstairs to the dock", and a vision-language model (Qwen3-VL 4B) decides, step by step, where the robot goes, when it looks and what its arm picks up.
+
+![The robot dog walks up the ramp, takes the blue box from a shelf with its arm, walks down and puts it on a pallet; beside it the front camera, the map and the steps Qwen chose](images/bring_blue_box.webp)
+*One whole job, recorded in the simulator: the walks are 12 times as fast, picking up and putting down 5 times. The clock shows the simulator's time, which stands still while Qwen thinks. Top right: the front camera. Bottom right: the map with the route in RViz2. Bottom left: Qwen's steps.*
 
 ![Dark warehouse with an upper floor, a ramp with a landing, loaded racks on both floors, and the robot dog in the middle](images/warehouse.jpg)
 *The warehouse: racks on both floors, joined by a ramp. The robot stands in the middle with its arm folded.*
@@ -52,6 +55,8 @@ The page shows what Qwen gets, sees and decides, and has a Stop button. It needs
 
 To let it pick boxes too, start the simulator with `./run.sh --follow --arm` and the page with `brain/chat.py --arm`. Then try "bring the red box to the dock".
 
+To record a video like the one above, start the simulator with `--video` as well and see `scripts/video.py`.
+
 Without Qwen, straight to places by name:
 
     /usr/bin/python3 scripts/go_to.py dock rack_U1 home
@@ -71,7 +76,7 @@ Everything was tested in the simulator only. Details are in [Status.md](Status.m
 | 5c. Qwen, longer jobs | "Find the blue box" passed. The other 9 planned jobs were not run |
 | 6. Proper walk on the ramp | 10 of 10 trips, no limping |
 | 7. Pick boxes with the arm | 20 of 20 tries right, with boxes moved or taken away in between. Red, green and blue brought to the dock, blue from upstairs |
-| 7. Same with Qwen | 3 of 3 jobs, such as "find the green box and bring it to the dock" |
+| 7. Same with Qwen | 4 of 4 jobs, such as "bring the blue box from upstairs to the dock" |
 
 ## What does not work yet
 

@@ -44,6 +44,7 @@ ap.add_argument("--record-all", metavar="FILE", help="for finding faults: save e
 ap.add_argument("--clip", metavar="NAME", help="save a picture of every frame (20 per second of sim time) and the robot's place in runs/clips/NAME; scripts/make_clips.sh makes videos")
 ap.add_argument("--camera", type=float, nargs=3, default=[-1.2, -2.6, 1.3], help="with --shots or --clip: where the camera is, seen from the robot (m)")
 ap.add_argument("--follow", action="store_true", help="the camera in the window stays behind the robot (to look around freely: choose Perspective in the viewport's camera menu)")
+ap.add_argument("--video", action="store_true", help="publish the view from behind the robot as /follow_cam/image_raw (1280x720, 20 per second), also without a window, for scripts/video.py")
 ap.add_argument("--payload", type=float, default=0.0, metavar="KG", help="for testing: a small box of this weight, fixed in the gripper")
 ap.add_argument("--lidar", action="store_true", help="put a 3D lidar (Ouster OS0) on the head and publish /points, for mapping")
 ap.add_argument("--arm", action="store_true", help="for picking: the front camera also measures depth")
@@ -104,7 +105,7 @@ for _ in range(20):
     app.update()
 
 
-def camera_graph(name, prim, depth=False):
+def camera_graph(name, prim, depth=False, size=(640, 480), every=CAM_EVERY):
     """Publishes a camera's pictures as /NAME/image_raw and /NAME/camera_info, and with depth also /NAME/depth (metres along the view, 32FC1)."""
     keys, outputs = og.Controller.Keys, ("rgb", "info", "depth") if depth else ("rgb", "info")
     og.Controller.edit({"graph_path": f"/World/ROS2_{name}", "evaluator_name": "execution"}, {
@@ -120,11 +121,11 @@ def camera_graph(name, prim, depth=False):
                 ("rp.outputs:renderProductPath", f"{n}.inputs:renderProductPath"))],
         keys.SET_VALUES: [
             ("rp.inputs:cameraPrim", [usdrt.Sdf.Path(prim)]),
-            ("rp.inputs:width", 640), ("rp.inputs:height", 480),
+            ("rp.inputs:width", size[0]), ("rp.inputs:height", size[1]),
             ("rgb.inputs:type", "rgb"), ("rgb.inputs:topicName", f"{name}/image_raw"),
             ("info.inputs:topicName", f"{name}/camera_info"),
         ] + ([("depth.inputs:type", "depth"), ("depth.inputs:topicName", f"{name}/depth")] if depth else []) + [v for n in outputs for v in (
-            (f"{n}.inputs:frameId", name), (f"{n}.inputs:frameSkipCount", CAM_EVERY - 1))],
+            (f"{n}.inputs:frameId", name), (f"{n}.inputs:frameSkipCount", every - 1))],
     })
 
 
@@ -446,13 +447,16 @@ if args.shots or args.clip:
     chase.CreateFocalLengthAttr(16.0)
     chase_pose, shot = chase.AddTransformOp(), 0
     get_active_viewport().camera_path = "/World/chase_cam"
-if args.follow:
+if args.follow or args.video:
     from omni.kit.viewport.utility import get_active_viewport
     from pxr import Gf
     follow = UsdGeom.Camera.Define(omni.usd.get_context().get_stage(), "/World/follow_cam")
     follow.CreateFocalLengthAttr(16.0)
     follow_pose, eye = follow.AddTransformOp(), None
-    get_active_viewport().camera_path = "/World/follow_cam"
+    if args.follow:
+        get_active_viewport().camera_path = "/World/follow_cam"
+    if args.video:
+        camera_graph("follow_cam", "/World/follow_cam", size=(1280, 720), every=1)
 omni.timeline.get_timeline_interface().play()
 print("[sim] playing", flush=True)
 try:
@@ -468,7 +472,7 @@ try:
                 capture_viewport_to_file(get_active_viewport(), str(folder / f"shot_{shot:05d}.png"))
                 print(shot, round(robot.n * PHYSICS_DT, 2), round(x, 3), round(y, 3), round(z, 3), sep=",", file=places, flush=True)
                 shot += 1
-        if args.follow and robot.art is not None:
+        if (args.follow or args.video) and robot.art is not None:
             root = robot.art.get_root_transforms().numpy()
             at, ahead = root[0, :3].astype(float), rotation(root[:, 3:7])[0][:, 0]
             want = at + np.array([-2.4 * ahead[0], -2.4 * ahead[1], 1.3])            # behind and above, gliding there so that it doesn't shake

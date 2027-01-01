@@ -36,7 +36,6 @@ Things that are wrong, missing or untested, and when to deal with them. Test res
 |---|---|---|---|
 | 10 | The arm can't reach a box lying on the floor, and it reaches only about 19 cm into a shelf | Calculated. The pallet's edge at the dock works: seen | Keep boxes near the edge, or a longer arm (plan, 6.5) |
 | 38 | The check by the wall needs a flat wall behind the rack, within 4 m, with a pattern on it or posts in front of it. Without one the robot goes by its steps, and most first grips miss: the gripper has 9 mm to spare on each side | Seen. It then backs up, looks again and retries, up to 3 times, but a missed box is pushed 5 to 8 cm deeper and turned | Fine at the racks G1, G2 and U1. Not tried at U2 |
-| 41 | Bringing a box from upstairs was done once, and without Qwen. Qwen brought two boxes on the ground floor | Seen | Ask it: "bring the blue box from upstairs to the dock" |
 | 39 | A box that stands with its 10 cm side to the robot can't be gripped | Seen: it says so | None, the gripper opens 7.8 cm |
 
 ## Simpler than a real robot
@@ -57,6 +56,7 @@ Things that are wrong, missing or untested, and when to deal with them. Test res
 
 | Issue | Solution | Date |
 |---|---|---|
+| 41: Qwen had not yet brought a box from upstairs | It did, on its first run with a clean Nav2 (job `bring_blue`, 242 s, first grip). Two runs before it failed because a second Nav2, left over from a test, was still running: start only one | 1 Jan |
 | 1, 20, 29 on the floors: crooked walk, falls after turning, wandering off | A second walking policy for the floors; the old one only on the ramp. Numbers in `Status.md` | 1 Jan |
 | 29 on the ramp: limping, hind feet 11 cm apart | A new published policy for the ramp, MoE-CTS, at 0.8 m/s on the slopes. At 0.6 m/s it nearly stalled and reared up 38 degrees | 1 Jan |
 | 9: facing the rack, the arm is too short | The robot walks in until its head is under the shelf's beam | 1 Jan |

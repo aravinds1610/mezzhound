@@ -20,7 +20,7 @@ Plan: `quadruped-vlm-brain-project.md` · Open problems: `Issues.md` · How to r
 | 5b. Qwen, one-step commands | **Done 31 Dec**: 30 of 30 test sentences, and 3 of 3 commands with the robot |
 | 5c. Qwen, longer jobs | **Counted as done 31 Dec, by decision:** "find the blue box" passed. The other 9 of the 10 planned jobs, the blocked path among them, were not run (Issue 33) |
 | 6. Proper walk on the ramp | **Done 1 Jan**, 10 of 10 trips |
-| 7. Arm: pick boxes and bring them | **Done 1 Jan**: 20 of 20 picking tries right, 3 boxes brought to the dock, one of them from upstairs. With Qwen: 3 of 3 jobs |
+| 7. Arm: pick boxes and bring them | **Done 1 Jan**: 20 of 20 picking tries right, 3 boxes brought to the dock, one of them from upstairs. With Qwen: 4 of 4 jobs, including the blue box from upstairs (2 more runs failed because of a leftover Nav2, see `Issues.md`) |
 
 ## What works
 

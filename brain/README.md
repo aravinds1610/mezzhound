@@ -15,7 +15,7 @@ The model never steers the robot.
 | `run_jobs.py` | Runs whole jobs with the robot in the simulator and checks each one |
 | `watch.py` | Shows live what the model gets and answers. For a terminal of its own |
 | `score.py` | How often the model picks the right first skill, without moving the robot |
-| `jobs/` | `single_steps.yaml` (30 sentences), `single_steps_robot.yaml` (3 short jobs), `multi_step.yaml` (10 jobs), `arm.yaml` (3 jobs with the arm), `demo_script.yaml` (fixed calls, no model) |
+| `jobs/` | `single_steps.yaml` (30 sentences), `single_steps_robot.yaml` (3 short jobs), `multi_step.yaml` (10 jobs), `arm.yaml` (4 jobs with the arm), `demo_script.yaml` (fixed calls, no model) |
 
 ## Install Ollama (once)
 Ollama is the program that runs the model on your own computer. The official install command from ollama.com:
