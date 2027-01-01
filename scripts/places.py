@@ -7,7 +7,6 @@ from geometry_msgs.msg import PoseStamped
 
 ROOT = Path(__file__).resolve().parent.parent
 PLACES = {floor: yaml.safe_load((ROOT / "config/layout.yaml").read_text())[floor]["places"] for floor in ("ground", "upper")}
-RUN_IN = 1.2         # the last metres before a stop are straight. From a curve the robot arrives still turning and overshoots by up to 60 cm
 
 
 def pose(floor, name, ahead=0.0):
@@ -21,5 +20,5 @@ def pose(floor, name, ahead=0.0):
 
 
 def way_to(floor, name):
-    """The poses Nav2 has to pass: the start of the run-in, then the place."""
-    return [pose(floor, name, -RUN_IN), pose(floor, name)]
+    """The poses Nav2 has to pass: just the place."""
+    return [pose(floor, name)]

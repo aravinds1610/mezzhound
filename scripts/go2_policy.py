@@ -22,6 +22,30 @@ GX, GY = [v.ravel() for v in np.meshgrid(np.linspace(-0.8, 0.8, 17), np.linspace
 BY_LEG = np.array([0, 4, 8, 1, 5, 9, 2, 6, 10, 3, 7, 11])  # "moe", "him": FL hip thigh calf, FR, RL, RR, as indices into LEGS
 
 
+class SafeToStop:
+    """The floors' policy, with the arm raised, often falls when it stops from walking back and left at once: 19 of 168 stops at 0.4 m/s, and now and
+    then at 0.24. Other directions are fine. So it first walks left, then back (or the other way round), at 0.3 m/s at most.
+    It keeps to one of the two until that part is done: changing many times a second would be walking back and left again."""
+    LEFT, BACK, TOP = np.radians(85), np.radians(172), 0.3
+
+    def __init__(self):
+        self.way = None
+
+    def __call__(self, cmd):
+        speed, angle = float(np.hypot(*cmd[:2])), float(np.arctan2(cmd[1], cmd[0]))
+        if speed < 0.01 or not self.LEFT < angle < self.BACK:
+            self.way = None
+            return cmd
+        if self.way is None:
+            self.way = self.LEFT if angle < np.radians(128) else self.BACK
+        elif self.way == self.LEFT and angle > np.radians(162):
+            self.way = self.BACK
+        elif self.way == self.BACK and angle < np.radians(95):
+            self.way = self.LEFT
+        speed = min(speed, self.TOP)
+        return np.array([speed * np.cos(self.way), speed * np.sin(self.way), cmd[2]], np.float32)
+
+
 def rotation(quat):
     """Quaternions (n, 4) x y z w -> matrices (n, 3, 3)."""
     x, y, z, w = quat.T

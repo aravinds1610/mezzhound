@@ -7,8 +7,8 @@ Services:   /pause         std_srvs/SetBool   stops and starts the time, like th
 ROS 2 out:  /clock, /odom, /tf (odom -> base_link, odom -> base_footprint), /joint_states      50 Hz, sim time
             /front_cam/image_raw, /front_cam/camera_info               5 Hz
             /points, /tf_static (base_link -> lidar)                   10 Hz, only with --lidar
-With --arm: /front_cam/depth, for finding and picking boxes.
-With --test: /test/boxes (String, JSON {"box_red": [x, y, z, degrees] or null}) moves or removes boxes while it runs, and /truth/boxes and /truth/hand
+            /front_cam/depth                                          5 Hz, for finding boxes and for seeing obstacles
+With --test: /test/boxes (String, JSON {"box_red": [x, y, z, degrees] or null}) moves or removes boxes (also crate_1 and crate_2) while it runs, and /truth/boxes and /truth/hand
             (String, JSON) say where things really are. Only test scripts may read /truth: the robot has to find the boxes with its cameras.
 /odom is the simulator's true pose, so nothing drifts yet.
 
@@ -47,7 +47,7 @@ ap.add_argument("--follow", action="store_true", help="the camera in the window 
 ap.add_argument("--video", action="store_true", help="publish the view from behind the robot as /follow_cam/image_raw (1280x720, 20 per second), also without a window, for scripts/video.py")
 ap.add_argument("--payload", type=float, default=0.0, metavar="KG", help="for testing: a small box of this weight, fixed in the gripper")
 ap.add_argument("--lidar", action="store_true", help="put a 3D lidar (Ouster OS0) on the head and publish /points, for mapping")
-ap.add_argument("--arm", action="store_true", help="for picking: the front camera also measures depth")
+ap.add_argument("--arm", action="store_true", help="no longer needed: the front camera always measures depth now, for picking and for Nav2")
 ap.add_argument("--test", action="store_true", help="tests may move the boxes (/test/boxes) and see the truth (/truth/...)")
 ap.add_argument("--start", type=float, nargs="+", metavar="N", help="X Y DEGREES [HEIGHT OF THE FLOOR, 3.3 is upstairs]: start here on the ground floor instead of at home")
 ap.add_argument("--policy", type=Path, help="this policy.npz everywhere, instead of one for the floors and one for the ramp")
@@ -83,15 +83,18 @@ from tf2_msgs.msg import TFMessage  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-from go2_policy import FLAT, LEGS, MOE, STAND, Go2Policy, rotation  # noqa: E402
+from go2_policy import FLAT, LEGS, MOE, STAND, Go2Policy, rotation, SafeToStop  # noqa: E402
 from ground_rays import ground_height, hide_edges  # noqa: E402
 
 BOXES = ["box_red", "box_green", "box_blue", "box_yellow"]
+CRATES, CRATE = ["crate_1", "crate_2"], (0.4, 0.4, 0.8)       # with --test: things in the way that no map knows (m), far below the floor until /test/boxes places them
+THINGS = BOXES + CRATES
 ROBOT = "/World/robot/go2/"
 BODY = ROBOT + "base"
 FOLDED = {"Joint2": -1.5, "Joint3": 1.5}       # arm joints that are not at 0 when folded (as in build_robot.py)
 ARM_SPEED, GRIPPER_SPEED = 0.5, 0.02           # rad/s, m/s
 LIMIT = np.array([1.0, 0.4, 0.5], np.float32)  # vx, vy (m/s), turn (rad/s). With the arm on it can fall when turning at 0.8 or more
+BACK = -0.5                                    # m/s. Stopping hard from 0.8 backwards, it fell over
 PHYSICS_DT, FRAME_DT = 1 / 200, 1 / 20         # physics step, sim time per rendered frame
 CAM_EVERY = 4                                  # one image every 4 frames = 5 Hz
 LEANS = math.cos(math.radians(6))                # standing, it normally leans by 1 to 3 degrees
@@ -166,8 +169,9 @@ class Bridge:
         rclpy.init()
         self.node = rclpy.create_node("go2_sim")
         self.cmd, self.cmd_time = np.zeros(3, np.float32), -1e9
+        self.safe = SafeToStop()
         self.arm = {}                              # wanted arm positions, by joint name
-        self.node.create_subscription(Twist, "cmd_vel", self.on_cmd, 10)
+        self.node.create_subscription(Twist, "cmd_vel", self.on_cmd, 1)       # only the newest counts
         self.node.create_subscription(JointState, "arm_command", self.on_arm, 10)
         self.node.create_service(SetBool, "pause", self.on_pause)
         self.node.create_service(Trigger, "reset", self.on_reset)
@@ -192,23 +196,23 @@ class Bridge:
         """Moves boxes as told, and says where everything really is."""
         if self.boxes is None:
             view = SimulationManager.get_physics_simulation_view()
-            self.boxes = view.create_rigid_body_view(["/World/pick/" + n for n in BOXES])
+            self.boxes = view.create_rigid_body_view(["/World/pick/" + n for n in THINGS])
             self.hand = view.create_rigid_body_view(ROBOT + "arm_Link6")
         if self.moves:
             at, device = self.boxes.get_transforms().numpy(), self.boxes.get_transforms().device
             for name, to in self.moves.items():
                 a = math.radians(to[3]) / 2 if to else 0
-                at[BOXES.index(name)] = [*to[:3], 0, 0, math.sin(a), math.cos(a)] if to else [0, 60 + BOXES.index(name), -50, 0, 0, 0, 1]
-            every = wp.array(np.arange(len(BOXES)), dtype=wp.uint32, device=device)
+                at[THINGS.index(name)] = [*to[:3], 0, 0, math.sin(a), math.cos(a)] if to else [0, 60 + THINGS.index(name), -50, 0, 0, 0, 1]
+            every = wp.array(np.arange(len(THINGS)), dtype=wp.uint32, device=device)
             self.boxes.set_transforms(wp.array(at, dtype=wp.float32, device=device), every)
-            self.boxes.set_velocities(wp.zeros((len(BOXES), 6), dtype=wp.float32, device=device), every)
+            self.boxes.set_velocities(wp.zeros((len(THINGS), 6), dtype=wp.float32, device=device), every)
             self.moves = {}
         if publish:
-            self.truth["boxes"].publish(String(data=json.dumps(dict(zip(BOXES, self.boxes.get_transforms().numpy().round(4).tolist())))))
+            self.truth["boxes"].publish(String(data=json.dumps(dict(zip(THINGS, self.boxes.get_transforms().numpy().round(4).tolist())))))
             self.truth["hand"].publish(String(data=json.dumps(self.hand.get_transforms().numpy()[0].round(4).tolist())))
 
     def on_cmd(self, m):
-        self.cmd = np.clip(np.array([m.linear.x, m.linear.y, m.angular.z], np.float32), -LIMIT, LIMIT)
+        self.cmd = self.safe(np.clip(np.array([m.linear.x, m.linear.y, m.angular.z], np.float32), (BACK, *-LIMIT[1:]), LIMIT))
         self.cmd_time = time.time()
 
     def on_pause(self, request, answer):
@@ -272,7 +276,7 @@ class Robot:
     def __init__(self, bridge):
         self.bridge, self.art, self.n, self.fell, self.stand_until = bridge, None, 0, False, 100
         self.policies = {where: Go2Policy(1, self.look, args.policy or file) for where, file in (("floor", FLAT), ("ramp", MOE))}
-        self.idle, self.steps, self.way = 0, 0, -1               # standing for so many steps of the policy; see steady()
+        self.idle, self.leaning, self.steps, self.way = 0, 0, 0, -1               # standing for so many steps of the policy; see steady()
         self.where, self.target, self.seen = "floor", STAND[None].copy(), None
         s = yaml.safe_load((ROOT / "config/layout.yaml").read_text())["stairs"]
         (x, y), self.ramp_x = s["at"], s["at"][0]
@@ -309,11 +313,13 @@ class Robot:
 
     def steady(self, cmd, up):
         """The floor's policy stands so still that it takes no step when its feet are badly placed: it slowly sinks to one side and can't get up.
-        So when it has stood for 1 s and leans, it takes a few steps, forward and back in turns."""
+        So when it has stood for 1 s and leans, it takes a few steps, forward and back in turns. Also when a slow command doesn't make it step."""
         self.idle = 0 if np.abs(cmd).max() > 0.01 else self.idle + 1
-        if self.where == "floor" and self.idle > 50 and up < LEANS and self.steps == 0:
+        slow = math.hypot(*cmd[:2]) < 0.35 and abs(cmd[2]) < 0.45
+        self.leaning = self.leaning + 1 if slow and up < LEANS else 0
+        if self.where == "floor" and self.steps == 0 and up < LEANS and (self.idle > 50 or self.leaning > 15):
             self.steps, self.way = 30, -self.way
-        if self.idle == 0 or self.steps == 0:
+        if not slow or self.steps == 0:
             self.steps = 0
             return cmd
         self.steps -= 1
@@ -425,7 +431,23 @@ if args.payload:                               # the box's weight becomes part o
     held.AddTranslateOp().Set(Gf.Vec3d(*at.tolist()))
     held.AddScaleOp().Set(Gf.Vec3f(*size.tolist()))
     held.CreateDisplayColorAttr([Gf.Vec3f(0.05, 0.6, 0.1)])
-camera_graph("front_cam", f"{BODY}/front_cam", args.arm)
+if args.test:
+    from pxr import Gf, PhysxSchema, UsdPhysics
+    for k, name in enumerate(CRATES):
+        crate = UsdGeom.Cube.Define(omni.usd.get_context().get_stage(), "/World/pick/" + name)
+        crate.CreateSizeAttr(1.0)
+        crate.AddTranslateOp().Set(Gf.Vec3d(0, 70 + k, -50))
+        crate.AddOrientOp().Set(Gf.Quatf(1))
+        crate.AddScaleOp().Set(Gf.Vec3f(*CRATE))
+        crate.CreateDisplayColorAttr([Gf.Vec3f(0.75, 0.3, 0.05)])
+        UsdPhysics.CollisionAPI.Apply(crate.GetPrim())
+        UsdPhysics.RigidBodyAPI.Apply(crate.GetPrim())
+        UsdPhysics.MassAPI.Apply(crate.GetPrim()).CreateMassAttr(40.0)
+        body = PhysxSchema.PhysxRigidBodyAPI.Apply(crate.GetPrim())
+        body.CreateDisableGravityAttr(True)
+        body.CreateLinearDampingAttr(20.0)
+        body.CreateAngularDampingAttr(20.0)
+camera_graph("front_cam", f"{BODY}/front_cam", depth=True)
 lidar, lidar_at = add_lidar() if args.lidar else (None, None)   # `lidar` is kept: it stops when Python throws it away
 bridge = Bridge(lidar_at)
 if args.test:
@@ -461,7 +483,8 @@ omni.timeline.get_timeline_interface().play()
 print("[sim] playing", flush=True)
 try:
     while app.is_running() and rclpy.ok():
-        rclpy.spin_once(bridge.node, timeout_sec=0)
+        for _ in range(20):                            # everything that has come in. One message per frame was too few: they queued up, and the robot obeyed old commands
+            rclpy.spin_once(bridge.node, timeout_sec=0)
         app.update()
         if not omni.timeline.get_timeline_interface().is_playing():
             time.sleep(0.05)                       # paused: leave the computer to Qwen

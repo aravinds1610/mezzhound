@@ -11,11 +11,13 @@ Things that are wrong, missing or untested, and when to deal with them. Test res
 |---|---|---|---|---|
 | 1 | On the ramp the robot can fall when it turns on the spot, or when it stands after a stop | Seen with the ramp's policy: 7 of 32 fell. On the floors solved on 1 Jan: 0 of 32 | On the ramp drive in curves only and don't stop for long. Not measured yet with the new ramp policy (1 Jan) | 4 |
 | 2 | The walking policy doesn't see walls, edges or columns | Seen | The map must mark every edge and railing; the coverage check also tests for floor that is wrongly marked free | 1, 2 |
-| 19 | The robot walks slower than told: 1.29 to 1.62 m where 2.0 m was asked, start-up included | Seen in 3 runs of `check_ros.py`, cause not known | Nav2 must steer by the real position, not by the asked speed, and must allow enough time | 3 |
 | 20 | Told to stand on the ramp, the robot sometimes walks off by itself | Seen with the old ramp policy; not measured yet with the new one. On the floors solved on 1 Jan: 0 cm in 30 s, on both floors | The brain still stops the simulator's time while Qwen thinks. On the floors that may no longer be needed (`--no-pause`): not tried yet | 5, arm |
 | 24 | Where the lidar has seen little, the map can be wrong at edges. With only 1 point in 6 kept, 82 cells beyond the upper floor's railing and 32 on the ramp came out free; with all points, none | Seen on the recorded drive | Never use a map that `scripts/check_coverage.py` has not passed. Don't thin the lidar data | 2, 3 |
 | 27 | The rule for lidar timing was measured on this simulator version, at one render rate | Seen on 2 recordings and confirmed live | After changing Isaac Sim or the render rate, run `scripts/check_lidar.py` and the coverage check again | all |
 | 25 | While the robot is still at the top of the ramp, the upper floor is measured 7 cm too low; it corrects itself once the robot is on it | Seen on the recording | Don't save the map while the robot is on the ramp | 1, 2 |
+| 42 | The robot doesn't see what comes from the side or from behind, and doesn't foresee where something moving is going: it reacts to where it is now | Known limit. In the last 30 walks no crate touched it, but the nearest was 6 cm away; moving ones (0.3 to 0.4 m/s) 10 cm | Keep it in mind for faster things; the lidar could look all around, at more computing power | 8 |
+| 43 | Something very low (under 10 cm) is not taken for an obstacle, and something low and nearer than 70 cm is below the picture | By design, see `scripts/see_obstacles.py`. What it saw before, it remembers | Nothing low lies around in this warehouse | 8 |
+| 44 | With the faster start, the robot tilted 35 degrees once on the way up the ramp (usually 28) | Seen in 1 of 6 trips up on 1 Jan, no fall | Watch it; slower at the foot of the ramp if it happens again | 8 |
 
 ## Brain
 
@@ -56,6 +58,11 @@ Things that are wrong, missing or untested, and when to deal with them. Test res
 
 | Issue | Solution | Date |
 |---|---|---|
+| The robot made loops before its goal, above all upstairs | Nav2 was told never to turn on the spot, a rule from the old walk. Now the routes are direct | 1 Jan |
+| 19: the robot walked slower and later than told | The simulator took one message per frame from a queue, so commands waited up to half a second. It now reads all of them, and only the newest command counts | 1 Jan |
+| It tipped over while told to turn slowly (0.3 rad/s) after a stop | At that speed the walk takes no real steps. Slow commands are made faster or zero (`lift_speed.py`), and it takes a few steps when it leans, also during slow commands | 1 Jan |
+| It fell after a full stop from 0.8 m/s backwards | Backwards is limited to 0.5 m/s in `run_sim.py` | 1 Jan |
+| It sometimes fell between two picks, after stopping from a small step back and left | The floors' walk has a weak spot there: 11% of such stops ended in a fall at 0.4 m/s, and now and then one at 0.24. `SafeToStop` in `go2_policy.py` walks left first and then back, at 0.3 m/s at most. Numbers in `Status.md` | 1 Jan |
 | 41: Qwen had not yet brought a box from upstairs | It did, on its first run with a clean Nav2 (job `bring_blue`, 242 s, first grip). Two runs before it failed because a second Nav2, left over from a test, was still running: start only one | 1 Jan |
 | 1, 20, 29 on the floors: crooked walk, falls after turning, wandering off | A second walking policy for the floors; the old one only on the ramp. Numbers in `Status.md` | 1 Jan |
 | 29 on the ramp: limping, hind feet 11 cm apart | A new published policy for the ramp, MoE-CTS, at 0.8 m/s on the slopes. At 0.6 m/s it nearly stalled and reared up 38 degrees | 1 Jan |

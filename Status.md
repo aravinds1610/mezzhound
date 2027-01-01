@@ -20,7 +20,8 @@ Plan: `quadruped-vlm-brain-project.md` · Open problems: `Issues.md` · How to r
 | 5b. Qwen, one-step commands | **Done 31 Dec**: 30 of 30 test sentences, and 3 of 3 commands with the robot |
 | 5c. Qwen, longer jobs | **Counted as done 31 Dec, by decision:** "find the blue box" passed. The other 9 of the 10 planned jobs, the blocked path among them, were not run (Issue 33) |
 | 6. Proper walk on the ramp | **Done 1 Jan**, 10 of 10 trips |
-| 7. Arm: pick boxes and bring them | **Done 1 Jan**: 20 of 20 picking tries right, 3 boxes brought to the dock, one of them from upstairs. With Qwen: 4 of 4 jobs, including the blue box from upstairs (2 more runs failed because of a leftover Nav2, see `Issues.md`) |
+| 7. Arm: pick boxes and bring them | **Done 1 Jan**: 24 of 24 picking tries right, 3 boxes brought to the dock, one of them from upstairs. With Qwen: 4 of 4 jobs, including the blue box from upstairs (2 more runs failed because of a leftover Nav2, see `Issues.md`) |
+| 8. Direct, smooth and dynamic driving | **Done 1 Jan**: 22 of 22 goals, 30 of 30 walks around crates |
 
 ## What works
 
@@ -35,6 +36,37 @@ Plan: `quadruped-vlm-brain-project.md` · Open problems: `Issues.md` · How to r
 | ROS 2 out | `/odom`, `/tf`, `/joint_states`, `/front_cam/*`, `/clock`; with `--lidar` also `/points` |
 
 ## Test results
+
+### Direct, smooth and dynamic driving (1 Jan)
+
+Nav2 plans direct routes, MPPI follows them, and the front camera shows what is not on the map. All runs in the warehouse, scored with the true position.
+
+| Test | Result |
+|---|---|
+| 22 goals in a row, both floors | **PASS, 22 of 22**, 3 to 9 cm off, 579 s. With direct routes but the old route follower: 18 of 22 and 640 s |
+| Ramp to `rack_U1` | 3.1 m and 120 degrees of turning. Before: a planned route of 9.1 m and 360 degrees |
+| 10 more trips between the floors | **PASS, 10 of 10**. `home` to `rack_U1` 67 s, back 71 s (before: 84 to 96 s). Worst tilt 35 degrees uphill, once; else 27 to 30 |
+| `dodge_test.py`: a crate stands, appears 1.6 m ahead, crosses, comes towards it, or stands on the goal | **PASS, 30 of 30 walks**, no touch, nearest 6 cm, no fall. 15 of them before the last change of settings, 15 after it. Earlier versions touched a crate once and fell once |
+| Bringing red, green and blue to the dock, `bring_test.py` | **PASS, 3 of 3** |
+| `pick_test.py`, boxes at random places, some moved or taken away | **PASS, 24 of 24** |
+| `check_routes.py`, no simulator | PASS: 84 of 84 routes, at most 5% longer than the straight line where that is free, at least 0.62 m from anything solid |
+| How fast the walk reacts (63% of 0.5 m/s) | 0.5 to 0.7 s. Full stop from 0.9 m/s: 20 cm |
+
+### Falls after stopping from a step back and left (1 Jan)
+
+Between two picks the robot fell 3 times in 20 picks: it stopped after a small step, sank onto its back left leg and couldn't get up. The cause is the published walk for the floors. Measured on the test field, many robots at once, arm raised, random slow steps and sudden stops:
+
+| | Before | **Now** |
+|---|---|---|
+| Falls, all directions | 11 in 1250 stops | **2 in 2788** |
+| Falls after stepping back and left (before: several ways of helping it up, together) | 17 in 383 at 0.4 m/s, 1 in 712 slower | **0 in 707** |
+| `pick_test.py --tricks` in the warehouse | fell at try 3, 8 and 12 in three runs | **PASS, 24 of 24**, never more than 4 degrees of tilt after a stop |
+
+- **Now** it walks left first and then back, never both at once, at 0.3 m/s at most (`SafeToStop` in `scripts/go2_policy.py`).
+- Tried and dropped: helping it up earlier (half as many falls alone, no gain on top of this rule), one more step after the stop (much worse).
+- Left over: about 1 fall in 1400 stops, in other directions.
+- Everything else was run once more with it: 12 of 12 goals on both floors, 5 of 5 crate walks, red from the ground floor and blue from upstairs brought to the dock. The 22 goals and 10 ramp trips above were before it.
+- The script for this test (random stops) is not in the repository; it was a changed copy of `scripts/go2_stair_test.py`.
 
 ### New ramp policy, no more limping (1 Jan)
 
@@ -169,9 +201,9 @@ The simulator's time stands still while Qwen thinks (`/pause`), because the robo
 | Stop on the ramp (way up), then go on to `rack_U1` | PASS, 1 run, with the old walk |
 | Putting the robot back at `home` from the upper floor, then driving | PASS, 1 run, with the old walk |
 | `brain/score.py`, 30 sentences and 12 extra ones | 29 of 30 and 11 of 12 (Issue 31) |
-| All tests in `tests/` | 151 of 151 |
+| All tests in `tests/` | 182 of 182 |
 
-### Nav2 on each floor, old walk (31 Dec)
+### Nav2 on each floor, old walk and old routes (31 Dec)
 
 "Reached" is measured from the robot's true position once it stands: within 0.25 m and 20 degrees, no fall, nothing touched.
 

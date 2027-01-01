@@ -1,17 +1,21 @@
-<!-- For each goal (a list of poses: the start of the straight run-in, then the place): plan once, follow the route. If that fails: wait 3 s and plan again from where the robot is, at most 3 more times.
-     No spinning, no backing up. Not planned again on the way: a new route from a spot beside the old one can start with a full circle. -->
+<!-- For each goal: plan, and follow the route. Twice a second it checks whether the route is still free, and plans a new one only if it isn't:
+     a new route every time would make the robot hesitate between left and right of an obstacle. Without a way it stops and reports failure;
+     scripts/travel.py then looks again and retries. No spinning, no backing up. -->
 <root BTCPP_format="4" main_tree_to_execute="MainTree">
   <BehaviorTree ID="MainTree">
-    <RecoveryNode number_of_retries="3" name="PlanAndDrive">
-      <Sequence>
-        <ComputePathThroughPoses goals="{goals}" path="{path}" planner_id="GridBased" error_code_id="{compute_path_error_code}"/>
-        <FollowPath path="{path}" controller_id="FollowPath" error_code_id="{follow_path_error_code}"/>
-      </Sequence>
-      <Sequence>
-        <ClearEntireCostmap name="ClearLocal" service_name="local_costmap/clear_entirely_local_costmap"/>
-        <ClearEntireCostmap name="ClearGlobal" service_name="global_costmap/clear_entirely_global_costmap"/>
-        <Wait wait_duration="3.0"/>
-      </Sequence>
-    </RecoveryNode>
+    <PipelineSequence name="PlanAndDrive">
+      <RateController hz="2.0">
+        <Fallback>
+          <ReactiveSequence>
+            <Inverter>
+              <GlobalUpdatedGoal/>
+            </Inverter>
+            <IsPathValid path="{path}"/>
+          </ReactiveSequence>
+          <ComputePathThroughPoses goals="{goals}" path="{path}" planner_id="GridBased" error_code_id="{compute_path_error_code}"/>
+        </Fallback>
+      </RateController>
+      <FollowPath path="{path}" controller_id="FollowPath" error_code_id="{follow_path_error_code}"/>
+    </PipelineSequence>
   </BehaviorTree>
 </root>

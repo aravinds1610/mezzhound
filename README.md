@@ -3,7 +3,7 @@
 A Unitree Go2 robot dog in a two-floor warehouse in Isaac Sim. You type a command such as "bring the blue box from upstairs to the dock", and a vision-language model (Qwen3-VL 4B) decides, step by step, where the robot goes, when it looks and what its arm picks up.
 
 ![The robot dog walks up the ramp, takes the blue box from a shelf with its arm, walks down and puts it on a pallet; beside it the front camera, the map and the steps Qwen chose](images/bring_blue_box.webp)
-*One whole job, recorded in the simulator: the walks are 12 times as fast, picking up and putting down 5 times. The clock shows the simulator's time, which stands still while Qwen thinks. Top right: the front camera. Bottom right: the map with the route in RViz2. Bottom left: Qwen's steps.*
+*One whole job, recorded in the simulator: the walks and picking up are 8 times as fast, putting down 5 times. Two orange crates stand in its way; it is not told about them and walks round them. The clock shows the simulator's time, which stands still while Qwen thinks. Top right: the front camera. Bottom right: the map with the route in RViz2. Bottom left: Qwen's steps.*
 
 ![Dark warehouse with an upper floor, a ramp with a landing, loaded racks on both floors, and the robot dog in the middle](images/warehouse.jpg)
 *The warehouse: racks on both floors, joined by a ramp. The robot stands in the middle with its arm folded.*
@@ -35,7 +35,7 @@ flowchart LR
 
 **How it picks a box, without an AI model on the arm:** the front camera measures colour and depth, which gives the box's place. The robot walks in until its head is under the shelf, measures by the wall behind the rack where it really stands, reaches out, and feels with the gripper whether it holds the box. If not, it backs up and looks again.
 
-The robot drives on a map that it made with its lidar: both floors and the ramp in one, 98.1% of the reachable floor.
+The robot drives on a map that it made with its lidar: both floors and the ramp in one, 98.1% of the reachable floor. What is not on the map, such as a crate or somebody crossing its way, it sees with the front camera: it walks around it, lets it pass, or says that the way is blocked.
 
 ![Map of the ground floor, the ramp and the upper floor, and a side view of the heights](maps/layered.png)
 *Green: ground floor. Yellow: ramp. Blue: upper floor. Red: blocked.*
@@ -75,7 +75,9 @@ Everything was tested in the simulator only. Details are in [Status.md](Status.m
 | 5b. Qwen, one-step commands | 30 of 30 test sentences, 3 of 3 with the robot |
 | 5c. Qwen, longer jobs | "Find the blue box" passed. The other 9 planned jobs were not run |
 | 6. Proper walk on the ramp | 10 of 10 trips, no limping |
-| 7. Pick boxes with the arm | 20 of 20 tries right, with boxes moved or taken away in between. Red, green and blue brought to the dock, blue from upstairs |
+| 7. Pick boxes with the arm | 24 of 24 tries right, with boxes moved or taken away in between. Red, green and blue brought to the dock, blue from upstairs |
+| 8. Direct and smooth routes | 22 of 22 goals, 3 to 9 cm off. From the ramp to rack U1 3.1 m instead of 9.1 m |
+| 8. Crates in its way, standing or moving | 30 of 30 walks without touching one |
 | 7. Same with Qwen | 4 of 4 jobs, such as "bring the blue box from upstairs to the dock" |
 
 ## What does not work yet
@@ -163,7 +165,10 @@ Checks of the brain:
 | `scripts/check_lidar.py`, `scripts/check_coverage.py` | Pass/fail tests: lidar accuracy; is at least 97% of the floor in the map? |
 | `scripts/drive_route.py` | Drives a fixed route of `config/routes.yaml` |
 | `launch/nav.launch.py`, `config/nav2.yaml` | Nav2 and its settings. With `rviz:=true` both floors in 3D, with `view:=flat` the flat map in use |
-| `scripts/travel.py` | The whole trip to a place on either floor: Nav2, ramp, change of map, Nav2 |
+| `scripts/travel.py` | The whole trip to a place on either floor: Nav2, ramp, change of map, Nav2, and the last steps onto the place |
+| `scripts/see_obstacles.py` | Finds what stands in the way in the front camera's depth picture, for Nav2 |
+| `scripts/lift_speed.py` | Makes Nav2's slowest commands fast enough for the walking policy |
+| `scripts/dodge_test.py` | Pass/fail test: crates that stand, appear or move in the robot's way |
 | `scripts/show_3d.py` | The 3D view for RViz2 |
 | `scripts/check_routes.py` | Pass/fail test without the simulator: every stop and every route |
 | `scripts/go_to.py` | Sends the robot to named places and measures how well it arrives |

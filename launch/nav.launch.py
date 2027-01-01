@@ -24,9 +24,12 @@ def start(context):
                     ("nav2_bt_navigator", "bt_navigator", [{"default_nav_through_poses_bt_xml": TREE}])]
     fixed = lambda parent, child: Node(package="tf2_ros", executable="static_transform_publisher", name=f"{parent}_to_{child}",
                                        arguments=["--frame-id", parent, "--child-frame-id", child], parameters=[clock])
-    nodes = [Node(package=package, executable=name, name=name, output="screen", parameters=[SETTINGS, *extra, clock]) for package, name, extra in servers]
+    nodes = [Node(package=package, executable=name, name=name, output="screen", parameters=[SETTINGS, *extra, clock],
+                  remappings=[("cmd_vel", "cmd_vel_nav")] if name == "controller_server" else []) for package, name, extra in servers]
     # The simulator's /odom is the true position, so map and odom are the same place
     nodes += [fixed("map", "odom")] + ([fixed("odom", "base_footprint")] if routes_only else [])
+    if not routes_only:
+        nodes += [ExecuteProcess(cmd=["/usr/bin/python3", str(ROOT / "scripts" / name)], output="screen") for name in ("see_obstacles.py", "lift_speed.py")]
     nodes.append(Node(package="nav2_lifecycle_manager", executable="lifecycle_manager", name="lifecycle_manager", output="screen",
                       parameters=[clock, {"autostart": True, "bond_timeout": 0.0, "node_names": [name for _, name, _ in servers]}]))
     if said("rviz") == "true":

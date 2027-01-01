@@ -106,7 +106,7 @@ The Mac setup is described step by step in the separate handoff file, `robot-bra
 
 ### 6.3 Locomotion (works, with one rule)
 - Two published policies, one for the floors and one for the ramp (since 1 Jan MoE-CTS, which doesn't limp), turn `cmd_vel` (vx, vy, yaw rate) into leg joint targets, so Nav2 doesn't care that the robot has legs.
-- **The rule: turn in curves while walking, never on the spot.** In curves 64 of 64 robots stayed up; after turning on the spot and standing, 11 of 64 fell.
+- **The rule on the ramp: turn in curves while walking, never on the spot** (on the floors it is safe since 1 Jan 2027). With the old walk, in curves 64 of 64 robots stayed up; after turning on the spot and standing, 11 of 64 fell.
 - The policy doesn't see walls, edges or columns. Whoever steers has to keep away from them.
 - **If it isn't good enough later:** ANYmal-D, a heavier robot with a policy published by NVIDIA, is the best alternative we found. Not tried yet.
 
@@ -117,7 +117,7 @@ The Mac setup is described step by step in the separate handoff file, `robot-bra
 - **Layered map:** each 5 cm cell keeps a floor height and a state (free, blocked, unknown) per layer: `ground`, `ramp` and `upper`. The idea comes from the PCT planner (point cloud tomography).
 - **Position:** the simulator's exact position for now, so this is mapping, not SLAM. A real robot would need 3D SLAM.
 - **Changing floors:** Nav2 drives to the ramp, a fixed ramp routine (as in `climb_test.py`) goes up or down, the flat map is switched, Nav2 drives on. The ramp is blocked in both flat maps, so Nav2 never plans over it.
-- **Driving:** a planner for robots that can't turn on the spot (Smac Hybrid-A*, turning radius about 0.6 m), with Nav2's spinning recovery switched off.
+- **Driving:** direct routes (Smac 2D), followed by MPPI, with obstacles from the front camera. See "Phase 8 in detail".
 - **Named locations** are in `config/layout.yaml` (`home`, `dock`, `rack_G1`, `rack_U1`, ...). The brain only ever uses these names.
 
 **Shared formats, so that separately built parts fit together:**
@@ -310,6 +310,7 @@ Each phase ends with something you can **see working** before the next one start
 | **5c. Qwen, full brain** ✅ | Multi-step jobs, such as "find the blue box" | 8 of 10 test jobs, including one with a blocked path. Counted as done 31 Dec by decision, after "find the blue box" passed; the other 9 jobs were not run |
 | **6. Proper stance on the ramp and stairs** ✅ | A published policy that climbs without limping; no training | See "Phase 6 and 7 in detail" |
 | **7. Arm** ✅ | `find`, `pick` and `place` as extra skills: front camera, known box size, inverse kinematics | See "Phase 6 and 7 in detail" |
+| **8. Better driving** ✅ | Direct routes, smooth walking, and obstacles that are not in the map | See "Phase 8 in detail" |
 
 Phases 1 to 4 need no AI model. A phase counts as done only when its test passes in the simulator, whatever was prepared for it beforehand.
 
@@ -359,6 +360,26 @@ No training. No run of more than a few minutes, except the full test lists.
 | **7.7 Brain** ✅ | `pick` and `put_down` as skills for Qwen; finding is what `look` and `go_to` already do | "Bring the red box to the dock" |
 
 **No cheating:** boxes are found with the camera only. Code outside the tests may not read `/truth`. What still comes from the simulator is the robot's own position (`/odom`), as in all phases before.
+
+### Phase 8 in detail: direct, smooth and dynamic driving (planned 1 Jan 2027)
+
+**Why:** the old walk could fall when turning on the spot, so Nav2 planned like a car without reverse gear. From the ramp to `rack_U1` that made 9.1 m and a full circle out of 2.4 m. The new walk on the floors turns on the spot without falling (0 of 32).
+
+| Step | What happens | Passes when |
+|---|---|---|
+| **8.1 Direct** ✅ | Nav2 may plan corners; the robot turns towards its route on the spot, then walks. The ramp stays as it is | From the ramp to `rack_U1` under 3.5 m; 10 of 10 goals on each floor; no fall, also with a box in the gripper |
+| **8.2 Smooth** ✅ | MPPI follows the route: it tries many short movements ahead and takes the best one, so the robot turns while walking | No stop on the way, faster than 8.1, 10 of 10 goals on each floor |
+| **8.3 Dynamic** ✅ | The front camera's depth marks what is not in the map, and the route is planned again about once a second | Walks around a box put in its way; waits for or avoids something that moves; says so when the way is blocked |
+| **8.4 Ramp** ✅ | No pause between floor and ramp | 10 of 10 trips between the floors, faster than 84 to 96 s |
+
+**Limit:** the front camera sees only ahead, not what comes from the side or from behind.
+
+**What changed on the way:**
+- **Nav2 doesn't walk sideways.** With MPPI free to do so, the robot shuffled along like a crab, 46 degrees off its path. Sideways steps are only for the last 35 cm, where `travel.py` takes over from Nav2 and steps onto the place.
+- **Commands came late.** The simulator took one message per frame from a queue of 10, so the robot obeyed commands up to half a second old. Fixed, and the robot reacts about twice as fast.
+- **The walk ignores slow commands**, and can tip over at the edge of that. `scripts/lift_speed.py` makes them fast enough or zero.
+- **Back and left at once makes it fall** when it then stops: a weak spot of the published walk. The simulator's command input turns that into first left, then back (`SafeToStop` in `go2_policy.py`).
+- **When stuck**, `travel.py` forgets old obstacles, looks again, turns towards the new route and goes on. Every second try it first steps back half a metre the way it came.
 
 ---
 
