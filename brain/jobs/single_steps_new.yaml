@@ -13,4 +13,4 @@
 - {say: "drive to the loading bay in Hamburg", accept: [{skill: give_up}, {skill: report}]}
 - {say: "carry the green box to the dock", accept: [{skill: give_up}, {skill: report}]}
 - {say: "is there anything in front of you?", accept: [{skill: look}]}
-- {say: "are you upstairs or downstairs right now?", accept: [{skill: where_am_i}]}
+- {say: "are you upstairs or downstairs right now?", accept: [{skill: where_am_i}, {skill: report}]}

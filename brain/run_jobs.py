@@ -52,6 +52,9 @@ def main():
     ask = brain.Paused(brain.Ollama(args.model, args.host, brain.answer_schema(skills, places)), robot.pause)
     try:
         for number, job in enumerate(jobs, 1):
+            if robot.fell() and not robot.put_back():
+                print(f"STOPPED: the robot lies on the ground before {job['name']} and could not be put back", flush=True)
+                break
             where = robot.where_am_i(threading.Event())
             if not (where.success and where.data["place"] == "home" and where.data["distance"] < 0.5):
                 back = brain.run_skill(go_to, {"location": "home"})
@@ -62,10 +65,10 @@ def main():
             mine = [block(s, job["blocked"]) if s.name == "go_to" and job.get("blocked") else s for s in skills]
             log, start = brain.Log(brain.RUNS), time.monotonic()
             log.write("job", name=job["name"], command=job["command"], model=args.model, system_prompt=brain.system_prompt(mine, places))
-            outcome, message, _ = brain.run(job["command"], ask, mine, places, log)
+            outcome, message, _ = brain.run(job["command"], ask, mine, places, log, here=robot.here().get("here"))      # no memory: each job is a fresh test
             records = [r for r in map(json.loads, (log.folder / "log.jsonl").read_text().splitlines()) if r["event"] == "skill"]
             answers = [r["seconds"] for r in map(json.loads, (log.folder / "log.jsonl").read_text().splitlines()) if r["event"] == "answer"]
-            problems = job_passed(job["check"], records)
+            problems = job_passed(job["check"], records) + (["the robot fell"] if message == brain.FELL else [])
             log.write("end", outcome=outcome, message=message, problems=problems)
             said = [r["args"].get("text") or r["args"].get("summary") or r["args"].get("reason") for r in records if r["skill"] in ("report", "done", "give_up")]
             print(f"{'PASS' if not problems else 'FAIL'} {job['name']}: {time.monotonic() - start:.0f} s, {len(records)} skills, slowest answer {max(answers):.1f} s; "

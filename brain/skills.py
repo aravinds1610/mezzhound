@@ -40,6 +40,13 @@ def place_names(places):
     return [name for floor in places.values() for name in floor]
 
 
+def whereabouts(floor, place=None):
+    """Where the robot stands, in words for the model. place: only if it is really there. Told which place is near, the model took it
+    for having arrived, or went there first."""
+    on = "on the ramp" if floor == "ramp" else f"on the {floor} floor"
+    return f"at {place}, {on}" if place else f"{on}, not at any of the places"
+
+
 def report(cancelled, text):
     return SkillResult(True, "the person has been told")
 

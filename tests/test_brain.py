@@ -108,7 +108,7 @@ class FakeOllama:
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.server.daemon_threads = True
         self.host = f"http://127.0.0.1:{self.server.server_address[1]}"
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
 
 
 @pytest.fixture
@@ -237,7 +237,7 @@ def test_a_new_skill_needs_only_an_entry(tmp_path, ollama):
     assert code == 0 and found == ["blue box"]
     assert "find(description)" in fake.requests[0]["messages"][0]["content"]
     assert fake.requests[0]["format"]["anyOf"][-1]["properties"]["skill"]["enum"] == ["find"]
-    assert len(fake.looks) == 1 and "I see: small blue cube, centre" in fake.requests[1]["messages"][1]["content"]
+    assert len(fake.looks) == 1 and "I see: small blue box (cube), centre" in fake.requests[1]["messages"][1]["content"]
 
 
 # ---- the loop
@@ -305,6 +305,15 @@ def test_same_failure_three_times_stops(tmp_path, ollama):
     told = ["failed twice the same way" in r["messages"][1]["content"] for r in fake.requests]
     assert told == [False, False, True]
     assert [e["skill"] for e in events(log, "skill")] == ["go_to"] * 3 + ["give_up"]
+
+
+def test_a_fall_ends_the_job_at_once(tmp_path, ollama):
+    ran = []
+    skills = test_skills(ran, go_to=lambda c, location: SkillResult(False, "the robot fell", {"fell": True}))
+    code, _, log, out = go(tmp_path, "go to the dock", "--host", ollama(GO).host, skills=skills)
+    assert code == 3 and len(ran) == 1
+    last = events(log, "skill")[-1]
+    assert last["skill"] == "give_up" and "fallen" in last["message"] and "Put it back" in last["message"]
 
 
 def test_numbers_in_the_message_do_not_make_a_failure_different(tmp_path, ollama):
@@ -436,7 +445,7 @@ def test_what_is_sent(tmp_path, ollama):
     print(f"picture sent at {size}; last prompt:\n{last}")
     assert size == (640, 480)
     assert "Command: look and report" in last and "3. report(text=blue) [your reason: I see blue] -> ok" in last
-    assert "2. look()" in last and "I see: small blue cube, centre" in last       # still known two turns later
+    assert "2. look()" in last and "I see: small blue box (cube), centre" in last       # still known two turns later
     [seen] = events(log, "seen")
     assert seen["image"] == "turn02.jpg" and seen["turn"] == 2
 
@@ -660,6 +669,7 @@ class FakeTopics:
         self.node = rclpy.create_node("fake_topics", namespace=NAMESPACE)
         self.odom = self.node.create_publisher(Odometry, "odom", 10)
         self.camera = self.node.create_publisher(RosImage, "front_cam/image_raw", 10)
+        self.turned = (0.0, 0.0, 0.0, 1.0)
         self.time, self.position, self.running, self.alive = 100.0, (-2.0, -2.0, 0.335), False, True
         self.thread = threading.Thread(target=self.tick, daemon=True)
         self.thread.start()
@@ -675,6 +685,8 @@ class FakeTopics:
                 self.stamp(message)
                 p = message.pose.pose.position
                 p.x, p.y, p.z = map(float, self.position)
+                o = message.pose.pose.orientation
+                o.x, o.y, o.z, o.w = self.turned
                 self.odom.publish(message)
             time.sleep(0.05)
 
@@ -784,6 +796,28 @@ def test_where_am_i(ros, position, floor, place, distance):
     assert result.data["distance"] == pytest.approx(distance, abs=0.02)
 
 
+def test_where_am_i_right_after_a_pause(ros):
+    robot, fake = ros
+    robot.wait, fake.running = 3.0, True
+    until(lambda: robot.odom)
+    fake.running = False
+    time.sleep(2.3)
+    threading.Timer(0.5, lambda: setattr(fake, "running", True)).start()
+    assert "stopped" not in robot.where_am_i(threading.Event()).message
+
+
+def test_it_knows_when_it_lies_on_the_ground(ros):
+    robot, fake = ros
+    assert not robot.fell()
+    fake.running = True
+    until(lambda: robot.odom)
+    assert not robot.fell()
+    fake.turned = (0.7, 0.0, 0.0, 0.714)                    # on its side
+    until(robot.fell)
+    robot.go_to_function = lambda name, cancelled: SkillResult(False, "the robot fell")
+    assert robot.go_to(threading.Event(), "dock").data["fell"]
+
+
 def test_go_to_without_simulator(tmp_path, ros):
     robot, _ = ros
     (tmp_path / "s.yaml").write_text(yaml.safe_dump({"command": "x", "calls": [GO, DONE]}))
@@ -796,3 +830,16 @@ def test_go_to_is_handed_in(ros):
     robot.go_to_function = lambda name, cancelled: SkillResult(True, f"at {name}")
     go_to = next(s for s in robot.skills() if s.name == "go_to")
     assert brain.run_skill(go_to, {"location": "dock"}).message == "at dock"
+
+
+@pytest.mark.parametrize("reason, wrong", [
+    ("The term 'home' is not a valid place in the warehouse list and cannot be navigated to.", True),
+    ("rack U1 is not in the list", True),
+    ("rack U5 does not exist in the list of valid places", False),
+    ("There is no 'third floor'; only ground and upper floor exist.", False),
+    ("The robot cannot pick up things, so nothing can be brought to the dock.", False),
+])
+def test_a_place_that_exists_cannot_be_denied(tmp_path, ollama, reason, wrong):
+    fake = ollama(call("give_up", reason=reason), GO, DONE)
+    code, _, log, ran = go(tmp_path, "x", "--host", fake.host)
+    assert bool(events(log, "answer")[0]["error"]) == wrong and (ran == [("go_to", "dock")]) == wrong

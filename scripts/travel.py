@@ -157,13 +157,30 @@ class Travel:
         m.linear.x, m.angular.z = float(forward), float(turn)
         self.wheel.publish(m)
 
-    def ramp(self, to):
-        """Up or down the ramp to the floor `to`, always aiming a bit ahead on the way over it."""
+    def on_ramp(self, to):
+        """Where on the way over the ramp to the floor `to` the robot stands: (number of the point, metres beside it, radians turned away from it)."""
+        way = RAMP[to]
+        beside = np.hypot(way[:, 0] - self.now["x"], way[:, 1] - self.now["y"])
+        at = int(beside.argmin())
+        a, b = way[max(at - 1, 0)], way[min(at + 1, len(way) - 1)]
+        return at, float(beside[at]), abs(wrap(math.atan2(b[1] - a[1], b[0] - a[0]) - self.now["yaw"]))
+
+    def off_the_ramp(self):
+        """After a stop on the ramp: walks on the way it faces, as there is no room to turn around. Returns the floor it gets to."""
+        to = min(RAMP, key=lambda floor: self.on_ramp(floor)[2])
+        at, beside, turned = self.on_ramp(to)
+        if beside > 0.35 or turned > math.radians(50):
+            raise Failed("the robot stands across the ramp and can't go on by itself")
+        self.ramp(to, at)
+        return to
+
+    def ramp(self, to, at=0):
+        """Up or down the ramp to the floor `to`, always aiming a bit ahead on the way over it. at: the point to start from."""
         way = RAMP[to]
         steps = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(way, axis=0).T))])
-        if abs(self.now["y"] - way[0, 1]) > 0.35 or abs(wrap(self.now["yaw"] - math.pi)) > math.radians(35):
+        if at == 0 and (abs(self.now["y"] - way[0, 1]) > 0.35 or abs(wrap(self.now["yaw"] - math.pi)) > math.radians(35)):
             raise Failed("not lined up with the ramp")
-        start, at, asked = self.now["t"], 0, False
+        start, asked = self.now["t"], False
         self.where = "ramp"
         try:
             while True:
@@ -204,7 +221,7 @@ class Travel:
             self.ready()
             begin, here = self.now["t"], self.floor()
             if here == "ramp":
-                raise Failed("the robot stands on the ramp, not on a floor")
+                here = self.off_the_ramp()
             self.use_map(here)
             if here != goal:
                 self.drive(here, FOOT[here])

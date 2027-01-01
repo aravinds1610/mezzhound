@@ -67,7 +67,7 @@ def system_prompt(skills, places):
     floor_words = {"ground": "ground floor (downstairs)", "upper": "upper floor (upstairs)"}
     place_lines = "\n".join(f"{floor_words[floor]}: {', '.join(names)}" for floor, names in places.items())
     return f"""You control a robot dog in a warehouse with two floors. It can walk and look, nothing else: it cannot pick up, carry, open or fly.
-Each turn you choose ONE skill. Reply with one JSON object: {{"skill": ..., "args": {{...}}, "reason": "a few words"}}
+Each turn you choose ONE skill. Reply with one JSON object: {{"reason": "what you know and what is still missing, in one or two short sentences", "skill": ..., "args": {{...}}}}
 
 Skills:
 {skill_lines}
@@ -79,23 +79,28 @@ stairs_bottom and stairs_top are the two ends of the ramp between the floors.
 Rules:
 - go_to finds its own way between the floors: name the place where the robot should end up, not the ramp on the way there.
 - Choose only the next step. When the history shows the command is carried out, call done.
-- If the command needs something the robot cannot do, or a place that is not in the list, or has nothing to do with the robot, call give_up.
+- If the command needs something the robot cannot do, or a place that is not in the list, or has nothing to do with the robot, call give_up at once, without walking or looking.
 - A name that only looks like one in the list, such as a rack number that does not exist, is not in the list. Never swap it for another place. Plain typing mistakes are fine.
 - To find a thing, go to places and look at each. At a rack the camera faces its shelves.
+- Pick up, carry, bring, fetch, push, open: the robot has no hands. Call give_up at once, even if you know where the thing is.
+- If the command is to find or see a thing, or go to it, and you know where it was seen, go there, or answer if that is all the person wants. If you don't know, search: go to places where you have not looked yet, and look. Not knowing where a thing is, is no reason to give up.
+- A bin, crate or barrel is not a box.
+- If the person asks something you already know ("where is", "what did you see"), or only tells you something, answer with report at once, without walking or looking. Then done.
 - After look, the history lists what the picture shows ("I see"). Never claim what is not in those lists.
 - If a skill fails, try another way at most twice, then give_up."""
 
 
 def answer_schema(skills, places):
-    """The shape the model's answer must have: one branch per skill, so skill and place names are closed lists."""
+    """The shape the model's answer must have: one branch per skill, so skill and place names are closed lists.
+    The reason comes first: with the skill first, the model chose before it had thought (\"it was seen at rack_U1, but ...\")."""
     branches = []
     for skill in skills:
         args = {name: {"type": "string", "enum": place_names(places)} if kind == "place" else {"type": "string"}
                 for name, kind in skill.args.items()}
-        branches.append({"type": "object", "required": ["skill", "args", "reason"], "additionalProperties": False, "properties": {
+        branches.append({"type": "object", "required": ["reason", "skill", "args"], "additionalProperties": False, "properties": {
+            "reason": {"type": "string"},
             "skill": {"type": "string", "enum": [skill.name]},
-            "args": {"type": "object", "properties": args, "required": list(args), "additionalProperties": False},
-            "reason": {"type": "string"}}})
+            "args": {"type": "object", "properties": args, "required": list(args), "additionalProperties": False}}})
     return {"anyOf": branches}
 
 
@@ -115,10 +120,44 @@ def shrink(jpeg, limit=IMAGE_SIZE):
     return out.getvalue()
 
 
-def messages_for(command, history, skills, places, turn, max_turns):
-    text = f"Command: {command}\nHistory:\n" + ("\n".join(history) or "nothing yet")
+class Memory:
+    """What the robot saw at each place, in a file, so that it is still known in the next job. A new look replaces the old one."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        try:
+            self.seen = json.loads(self.path.read_text())
+        except (OSError, ValueError):
+            self.seen = {}
+
+    def saw(self, place, floor, text):
+        self.seen[place] = {"floor": floor, "text": text, "time": time.strftime("%d %b %H:%M")}
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps(self.seen, indent=1))
+
+    def forget(self):
+        self.seen = {}
+        self.path.unlink(missing_ok=True)
+
+    def lines(self):
+        return [f"- {place} ({s['floor']} floor, {s['time']}): {short(s['text'].removeprefix('I see: '), 400)}" for place, s in self.seen.items()]
+
+
+def messages_for(command, history, skills, places, turn, max_turns, here=None, memory=None, talk=()):
+    """here: where the robot stands. memory: a Memory. talk: the last commands and answers, as (person, robot)."""
+    text = ""
+    if memory and memory.seen:
+        text += "What you saw before (things may have been moved since):\n" + "\n".join(memory.lines()) + "\n\n"
+    if talk:
+        text += "Earlier in this conversation:\n" + "\n".join(f"- person: {short(a, 200)}\n  you: {short(b, 300)}" for a, b in talk) + "\n\n"
+    text += f"Command: {command}\nHistory:\n" + ("\n".join(history) or "nothing yet")
+    if here:
+        text += f"\nYou are now {here}."
     text += f"\nTurn {turn} of {max_turns}. Choose the next skill."
     return [{"role": "system", "content": system_prompt(skills, places)}, {"role": "user", "content": text}]
+
+
+SAME = [(r"\bcube\b", "box (cube)"), (r"\bcubes\b", "boxes (cubes)")]        # the model calls the small boxes cubes, people call them boxes
 
 
 def what_it_sees(ask, image):
@@ -126,7 +165,10 @@ def what_it_sees(ask, image):
     reply = ask([{"role": "user", "content": SEE, "images": [base64.b64encode(shrink(image)).decode()]}], SEEN)
     try:
         objects = json.loads(reply)["objects"]
-        return "I see: " + ("; ".join(map(str, objects)) or "nothing I can name"), reply
+        text = "; ".join(map(str, objects)) or "nothing I can name"
+        for word, name in SAME:
+            text = re.sub(word, name, text)
+        return "I see: " + text, reply
     except (ValueError, KeyError, TypeError):
         return "I could not make out what is in the picture", reply
 
@@ -235,6 +277,17 @@ class Stoppable:
         return reply
 
 
+def denies_a_place(call, places):
+    """The model sometimes gives up because a place "is not in the list" that is in it. Returns what is wrong, or None."""
+    text = f"{(call.get('args') or {}).get('reason', '')}"
+    if call["skill"] != "give_up" or not re.search(r"\bnot\b[^.]*\b(valid|list|listed|exist|known|defined|recogni[sz]ed)\b|n't exist", text):
+        return None
+    for name in place_names(places):
+        if re.search(rf"(?<!\w){name.replace('_', '[_ ]')}(?!\w)", text, re.IGNORECASE):
+            return f"{name} is in the list of places, so the robot can go there"
+    return None
+
+
 def decide(ask, messages, skills, places, on_reply=lambda **_: None):
     """Ask for one call and check it. A wrong answer goes back with the error. Returns (call, None) or (None, error)."""
     for attempt in range(1, ask.tries + 1):
@@ -242,7 +295,7 @@ def decide(ask, messages, skills, places, on_reply=lambda **_: None):
         reply = ask(messages)
         try:
             call = json.loads(reply)
-            error = check_call(call, skills, places)
+            error = check_call(call, skills, places) or (denies_a_place(call, places) if attempt < ask.tries else None)
         except ValueError:
             call, error = None, "the answer is not JSON"
         on_reply(attempt=attempt, reply=reply, error=error, seconds=round(time.monotonic() - start, 2))
@@ -254,6 +307,9 @@ def decide(ask, messages, skills, places, on_reply=lambda **_: None):
 
 
 # ---- carrying out
+
+FELL = "The robot has fallen and can't get up by itself. Put it back at home: \"Back to home\" on the chat page, or  ros2 service call /reset std_srvs/srv/Trigger"
+
 
 def run_skill(skill, args, stopped=None):
     """Run a skill in its own thread, so that it can be cancelled: when it takes too long, on Ctrl+C or when `stopped` is set."""
@@ -320,7 +376,7 @@ def short(text, length=160):
     return text if len(text) <= length else text[:length - 3] + "..."
 
 
-def run(command, ask, skills, places, log, max_turns=MAX_TURNS, stopped=None):
+def run(command, ask, skills, places, log, max_turns=MAX_TURNS, stopped=None, here=None, memory=None, talk=()):
     """The loop. Returns (outcome, message, number of failed skills). Raises ModelError, KeyboardInterrupt and, when the event `stopped`
     is set, Stopped."""
     history, image_name, failed_before, repeats, failures = [], None, None, 0, 0
@@ -349,7 +405,7 @@ def run(command, ask, skills, places, log, max_turns=MAX_TURNS, stopped=None):
         return "gave_up", reason, failures
 
     for turn in range(1, max_turns + 1):
-        messages = messages_for(command, history, skills, places, turn, max_turns)
+        messages = messages_for(command, history, skills, places, turn, max_turns, here, memory, talk)
         spent = []
 
         def note(**reply):
@@ -368,15 +424,19 @@ def run(command, ask, skills, places, log, max_turns=MAX_TURNS, stopped=None):
             return "gave_up", str(stuck), failures + 1
         if skill.ends:
             return skill.ends, result.message, failures
+        if result.data.get("fell"):                  # it can't get up: more tries are useless, and the person has to know at once
+            return stop(turn, FELL)
         history.append(f"{turn}. {short(describe(call))} [your reason: {short(call.get('reason', ''), 100)}] -> "
                        f"{'ok' if result.success else 'FAILED'}: {short(result.message)}")
-        image_name = saved
+        image_name, here = saved, result.data.get("here", here)
         if result.image and getattr(ask, "sees", False):
             start = time.monotonic()
             seen, reply = what_it_sees(ask, result.image)
             took = round(time.monotonic() - start, 2)
             log.write("seen", turn=turn, image=saved, prompt=SEE, reply=reply, text=seen, seconds=took)
             history[-1] += f". {short(seen, 700)}"
+            if memory is not None and result.data.get("at"):
+                memory.saw(result.data["at"], result.data["floor"], seen)
             print(f"        | {short(seen, 300)} | model {took:.1f} s", flush=True)
         # the same call failing the same way (numbers such as ages do not make it different)
         failed = None if result.success else (describe(call), re.sub(r"\d+(\.\d+)?", "#", result.message))
@@ -438,7 +498,7 @@ def main(argv=None, skills=None):
     print(f"command: {command}\nlog: {log.folder}", flush=True)
     start, outcome, message, failures = time.monotonic(), "error", "crashed", 0
     try:
-        outcome, message, failures = run(command, ask, skills, places, log, args.max_turns)
+        outcome, message, failures = run(command, ask, skills, places, log, args.max_turns, here=robot.here().get("here") if robot else None)
     except ModelError as error:
         message = str(error)
         print("error:", message, file=sys.stderr, flush=True)

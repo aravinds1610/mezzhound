@@ -41,7 +41,7 @@ controller_server:         # follows the route: aims at a point ahead on it, and
       movement_time_allowance: 10.0
     goal_checker:
       plugin: nav2_controller::SimpleGoalChecker
-      xy_goal_tolerance: 0.40          # the braking distance: after the stop command it walks on for 0.33 m (10 stops measured). go_to.py measures once it stands
+      xy_goal_tolerance: 0.30          # with 0.40 it once stopped 31 cm short, with 0.20 it stopped up to 23 cm past the place (30 stops). go_to.py measures once it stands
       yaw_goal_tolerance: 0.30
       stateful: false                  # place and direction at the same moment: a route may pass close to its own goal before turning around
     FollowPath:

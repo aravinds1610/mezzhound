@@ -1,7 +1,10 @@
 """Can a Go2 climb stairs with a published policy? Many Go2s at once, each on its own staircase (up, 1.5 m landing, down).
   ~/isaacsim/python.sh scripts/go2_stair_test.py [--rises 0.15] [--arms none] [--repeat 8] [--out go2]
 --arms real: the Go2 with the full D1 arm model (scripts/build_robot.py), not mixable with the others.
---arms d1 d1_heavy x5: only the arm's weight, fixed on the back, without a shape. Writes runs/OUT.json and runs/OUT.png"""
+--arms d1 d1_heavy x5: only the arm's weight, fixed on the back, without a shape. Writes runs/OUT.json and runs/OUT.png
+--policy A.npz B.npz: several policies in one start, each on its own robots, everything else the same.
+--gait 6: flat ground, walk straight at --speeds for 6 s without steering and measure how it walks (--repeat robots). In the same start,
+--curves N robots walk a 6 s curve and then stand, --spots N turn on the spot for 4 s and then stand. --shots: side and front pictures."""
 import argparse
 import json
 import math
@@ -42,8 +45,12 @@ ap.add_argument("--window", action="store_true", help="show it in a window at no
 ap.add_argument("--pause", type=float, default=0.0, help="with --turns: stop and stand this long (s) before the turn")
 ap.add_argument("--bursts", action="store_true", help="with --turns: turn 0.7 s, stand 0.5 s, and so on, as with a keyboard (--turn-seconds is the total)")
 ap.add_argument("--ramp", type=float, nargs=2, metavar=("LENGTH", "HEIGHT"), help="a smooth ramp up and down instead of stairs (m)")
-ap.add_argument("--policy", type=Path, help="another policy.npz than go2_policy.FILE")
+ap.add_argument("--policy", type=Path, nargs="*", help="other policy.npz files than go2_policy.FILE; several: each gets its own robots")
 ap.add_argument("--out", default="go2")
+ap.add_argument("--gait", type=float, default=0.0, help="flat ground instead: walk straight for this long (s), with no steering, and measure the walk")
+ap.add_argument("--curves", type=int, default=0, help="with --gait: this many robots walk 0.3 m/s turning 0.5 rad/s for 6 s, then stand --then-stand s")
+ap.add_argument("--spots", type=int, default=0, help="with --gait: this many robots turn on the spot at 0.5 rad/s for 4 s, then stand --then-stand s")
+ap.add_argument("--shots", action="store_true", help="with --gait: pictures of each policy's first robot, runs/OUT_P_side_N.png and OUT_P_front_N.png")
 args, _ = ap.parse_known_args()
 app = SimulationApp({"headless": not args.window, "width": 1280, "height": 720, "multi_gpu": False})
 
@@ -66,7 +73,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from go2_policy import FILE, LEGS, STAND, Go2Policy, rotation, torque  # noqa: E402
 if args.ramp:                                                # handled as one very long and high step, with a slope for a front
     args.steps, args.tread, args.rises, args.half_width = 1, args.ramp[0], [args.ramp[1]], 0.9
-LANDING, X0, LANE = 1.5, 1.2, 1.8 if args.window else 3.6 if args.nvidia or args.turns else 2.2
+LANDING, X0, LANE = 1.5, 1.2, 1.8 if args.window else 5.0 if args.gait else 3.6 if args.nvidia or args.turns else 2.2
 LENGTH = 2 * args.steps * args.tread + LANDING
 END = X0 + LENGTH + 0.5 if not args.nvidia else X0 + 11 * args.tread + 0.7  # there: on the landing
 runs = [dict(rise=r, arm=a, speed=args.speeds[k % len(args.speeds)]) for r in args.rises for a in args.arms for k in range(args.repeat)]
@@ -74,13 +81,28 @@ if args.turns:
     runs = [dict(rise=0.0, arm=a, speed=args.speeds[0], turn=w * (1 if args.left_only else (-1) ** k), creep=c) for a in args.arms for w in args.turns for c in args.creep for k in range(args.repeat)]
     for j, r in enumerate(runs):                             # evenly spread; left and right turns get the same start times
         r["turn_start"] = 1 + args.walk + args.stagger * (j % args.repeat // 2) / max(1, (args.repeat + 1) // 2)
+FILES = args.policy or [FILE]
+if args.turns and len(FILES) > 1:
+    sys.exit("[go2] --turns takes one policy at a time; use --gait with --curves and --spots to compare several")
+NAMES = [f.stem if f.stem != "policy" else f.parent.name for f in map(Path, FILES)]
+if args.gait:                                                # the command of a robot: what it does (kind) and when
+    runs = []
+    for a in args.arms:
+        for kind, n, vx, w, seconds in (("gait", args.repeat, args.speeds[0], 0.0, 0.0), ("curve", args.curves, 0.3, 0.5, 6.0), ("spot", args.spots, 0.0, 0.5, 4.0)):
+            for k in range(n):                               # walk straight 2 s, then turn; left and right alike
+                start = 3.0 + 1.2 * (k // 2) / max(1, (n + 1) // 2)
+                runs.append(dict(rise=0.0, arm=a, speed=args.speeds[0], kind=kind, creep=vx, turn=w * (-1) ** k, turn_start=start, stop=start + seconds))
+one = len(runs)                                              # robots per policy
+runs = [dict(r, policy=name) for name in NAMES for r in runs]
 N = len(runs)
-TURN_START = np.array([r.get("turn_start", 4.0) for r in runs])
+TURN_START, STOP = (np.array([r.get(k, 4.0) for r in runs]) for k in ("turn_start", "stop"))
+KIND = np.array([r.get("kind", "") for r in runs])
+T_END = max([3 + args.gait] + [r["stop"] + args.then_stand for r in runs if r.get("kind") in ("curve", "spot")])
 TURN, CREEP = (np.array([r.get(k, 0.0) for r in runs]) for k in ("turn", "creep"))
 RISE, SPEED = np.array([r["rise"] for r in runs]), np.array([r["speed"] for r in runs])
 LANES = (np.arange(N) - (N - 1) / 2) * LANE
 rng = np.random.default_rng(0)
-Y_START, YAW_START = rng.uniform(-0.05, 0.05, N), rng.uniform(-0.087, 0.087, N)  # not all start perfectly straight
+Y_START, YAW_START = np.tile(rng.uniform(-0.05, 0.05, one), len(FILES)), np.tile(rng.uniform(-0.087, 0.087, one), len(FILES))  # not all start perfectly straight
 
 # ---- stage
 omni.usd.get_context().new_stage()
@@ -146,7 +168,7 @@ for i, r in enumerate(runs):
         UsdPhysics.CollisionAPI.Apply(m.GetPrim())
         UsdPhysics.MeshCollisionAPI.Apply(m.GetPrim()).CreateApproximationAttr("convexHull")
         UsdShade.MaterialBindingAPI.Apply(m.GetPrim()).Bind(grip, UsdShade.Tokens.weakerThanDescendants, "physics")
-    for k in range(0 if args.turns or args.nvidia or args.ramp else args.steps):
+    for k in range(0 if args.turns or args.gait or args.nvidia or args.ramp else args.steps):
         box(f"/World/stairs{i}/s{k}", (X0 + k * args.tread, LANES[i] - 0.8, k * r["rise"]),
             (X0 + LENGTH - k * args.tread, LANES[i] + 0.8, (k + 1) * r["rise"]), 0.16 + 0.015 * k)
     if args.nvidia:                                          # turned round, so that the first flight goes up along +x
@@ -200,7 +222,12 @@ if args.rays:
         d = out - known(x, y, z)
         wrong.append([(d > 0.1).mean(), (d < -0.1).mean(), d.max(), d.min()])
         return hide_edges(out) if args.edges == "hidden" else out
-policy, target = Go2Policy(N, ground, args.policy or FILE), np.tile(STAND, (N, 1))
+policies = [(slice(k * one, (k + 1) * one), Go2Policy(one, ground, f)) for k, f in enumerate(FILES)]
+STANDS = np.concatenate([np.tile(p.stand, (one, 1)) for _, p in policies]).astype(np.float32)
+target = STANDS.copy()
+fell, fell_at = np.zeros(N, bool), np.zeros(N)                # ever, also after a result is in
+stop_at, wander, heading = np.zeros((N, 2)), np.zeros(N), np.zeros((N, 2))  # --gait: where it stopped, how far it got, heading at start and end of the turn
+gait = []                                                    # --gait: one sample per policy step
 
 
 def step(dt, ctx):
@@ -229,7 +256,7 @@ def control():
         assert art.count == N, art.count
         idx, legs = wp.array(np.arange(N), dtype=wp.uint32, device=dev), np.array([names.index(j) for j in LEGS])
         q = art.get_dof_positions().numpy().copy()
-        q[:, legs] = STAND
+        q[:, legs] = STANDS
         for j, a in FOLDED.items():
             if j in names:
                 q[:, names.index(j)] = a
@@ -246,6 +273,10 @@ def control():
         art.set_dof_positions(wp.array(q, dtype=wp.float32, device=dev), idx)
         art.set_dof_velocities(wp.zeros(q.shape, dtype=wp.float32, device=dev), idx)
         S.update(art=art, dev=dev, idx=idx, legs=legs, ndof=len(names))
+        if args.gait:
+            links = list(art.shared_metatype.link_names)
+            S["calf"] = "FL_foot" not in links
+            S["feet"] = [links.index(f"{f}_calf" if S["calf"] else f"{f}_foot") for f in ("FL", "FR", "RL", "RR")]
         kg = art.get_masses().numpy().sum(1)
         print("[go2] weights:", {r["arm"]: round(float(m), 2) for r, m in zip(runs, kg)}, flush=True)
         return
@@ -259,7 +290,9 @@ def control():
         open_ = np.array([r is None for r in result])
         far[open_] = np.maximum(far, px)[open_]
         tilt[open_] = np.maximum(tilt, np.degrees(np.arccos(np.clip(-grav[:, 2], -1, 1))))[open_]
-        for i in np.flatnonzero(open_):
+        now = (-grav[:, 2] < 0.5) & (t > 0.5) & ~fell
+        fell[now], fell_at[now] = True, t
+        for i in np.flatnonzero(open_ & (not args.gait)):
             r = ("FELL" if -grav[i, 2] < 0.5 else "OK" if px[i] > END else "WALKED OFF THE SIDE" if abs(dy[i]) > (0.65 if args.nvidia else 1.6 if args.turns else 0.8)
                  else ("OK" if t > TURN_START[i] + args.turn_seconds + args.then_stand else None) if args.turns else "STUCK" if t > 1 + 2 * END / SPEED[i] else None)
             if r:
@@ -283,8 +316,29 @@ def control():
             if args.bursts:
                 cmd = np.where((turning & (since % 1.2 > 0.7))[:, None], 0, cmd)
             cmd = np.where((~turning & (since > -args.pause))[:, None], 0, cmd)
+        if args.gait:
+            turning = (t > TURN_START) & (t <= STOP) & (KIND != "gait")
+            cmd = np.where(turning[:, None], np.stack([CREEP, 0 * TURN, TURN], 1), np.stack([SPEED, 0 * SPEED, 0 * SPEED], 1))
+            cmd = np.where(((t <= 1) | ((t > STOP) & (KIND != "gait")))[:, None], 0, cmd)
+            at = root[:, :2]
+            heading[t <= TURN_START, 0] = heading[t <= TURN_START, 1] = yaw[t <= TURN_START]
+            heading[turning, 1] += np.angle(np.exp(1j * (yaw[turning] - heading[turning, 1])))  # unwrapped
+            stop_at[t <= STOP + 1] = at[t <= STOP + 1]
+            now = (t > STOP + 1) & (t <= STOP + args.then_stand) & (KIND != "gait")
+            wander[now] = np.maximum(wander, np.hypot(*(at - stop_at).T))[now]
+            if 3 <= t <= 3 + args.gait:                      # the first 2 s of walking are for getting going
+                link = art.get_link_transforms().numpy()[:, S["feet"]]
+                feet = link[..., :3].copy()
+                if S["calf"]:                                # no foot bodies: the foot is 0.213 m down the calf
+                    feet += -0.213 * np.stack([rotation(link[:, k, 3:7])[:, :, 2] for k in range(4)], 1)
+                gait.append(dict(pos=root[:, :3].copy(), yaw=yaw.copy(), pitch=np.degrees(np.arcsin(np.clip(R[:, 2, 0], -1, 1))),
+                                 roll=np.degrees(np.arctan2(R[:, 2, 1], R[:, 2, 2])), feet=feet,
+                                 load=(np.abs(torque(target, q, qd)) / np.array([23.7] * 8 + [45.43] * 4)).max(1)))
+            if t >= T_END:
+                result[:] = ["FELL" if f else "OK" for f in fell]
         if t >= 0.5:  # first just hold the standing pose, so the policy starts with all feet on the floor
-            target = policy.act(root, vel, q, qd, cmd)
+            for k, p in policies:
+                target[k] = p.act(root[k], vel[k], q[k], qd[k], cmd[k])
     tau = np.zeros((N, S["ndof"]), np.float32)
     tau[:, S["legs"]] = torque(target, q, qd)
     art.set_dof_actuation_forces(wp.array(tau, dtype=wp.float32, device=S["dev"]), S["idx"])
@@ -297,18 +351,84 @@ cb = SimulationManager.register_callback(step, event=SimulationEvent.PHYSICS_PRE
 RenderingManager.set_dt(1 / 20 if args.window else 0.1)
 vp = get_active_viewport()
 vp.camera_path = "/World/cam"
+shot = 0
+if args.shots:
+    cam.GetFocalLengthAttr().Set(24.0)
+    RenderingManager.set_dt(0.05)
 omni.timeline.get_timeline_interface().play()
 wall, snapped = time.time(), False
-while None in result and time.time() - wall < 240:
+while None in result and time.time() - wall < (780 if args.gait else 240):
     app.update()
     if args.window:                            # not faster than real time
         time.sleep(max(0.0, S["n"] / 200 - (time.time() - wall)))
-    if not snapped and S["n"] > 200 * 6:
+    if args.shots and S["n"] > 200 * 5 and shot < 32 * len(FILES):  # per policy: follow its first robot, 4 pictures from the side, 4 from the front
+        p, k = divmod(shot, 32)
+        x, y, _ = S["art"].get_root_transforms().numpy()[p * one, :3]
+        view, k = ("side", k) if k < 16 else ("front", k - 16)
+        eye = (x + 0.05, y - 1.5, 0.45) if view == "side" else (x + 1.6, y, 0.45)
+        cam.GetPrim().GetAttribute("xformOp:transform").Set(Gf.Matrix4d().SetLookAt(Gf.Vec3d(*map(float, eye)), Gf.Vec3d(float(x), float(y), 0.27), Gf.Vec3d(0, 0, 1)).GetInverse())
+        if k >= 4 and k % 3 == 1:
+            capture_viewport_to_file(vp, str(ROOT / f"runs/{args.out}_{NAMES[p]}_{view}_{(k - 4) // 3}.png"))
+        shot += 1
+    if not args.shots and not snapped and S["n"] > 200 * 6:
         snapped = True
         capture_viewport_to_file(vp, str(ROOT / f"runs/{args.out}.png"))
 for i, r in enumerate(runs):
     r.update(result=result[i] or "NOT FINISHED", reached_m=round(float(far[i]), 2), of_m=round(END, 2), max_tilt_deg=round(float(tilt[i])), seconds=round(float(when[i]), 1))
 (ROOT / f"runs/{args.out}.json").write_text(json.dumps({"steps": args.steps, "tread": args.tread, "runs": runs}, indent=1))
+
+
+def walk_of(g):
+    """How the --gait robots in g (time first, then robot) walked; left: positive."""
+    yaw, T = np.unwrap(g["yaw"], axis=0), (len(g["yaw"]) - 1) * 0.02
+    d = np.diff(g["pos"][..., :2], axis=0)
+    c, s = np.cos(yaw[:-1]), np.sin(yaw[:-1])
+    ahead, left = (c * d[..., 0] + s * d[..., 1]).sum(0), (c * d[..., 1] - s * d[..., 0]).sum(0)
+    end = g["pos"][-1, :, :2] - g["pos"][0, :, :2]
+    off = np.cos(yaw[0]) * end[:, 1] - np.sin(yaw[0]) * end[:, 0]  # beside the line it started on
+    c, s = np.cos(yaw)[..., None], np.sin(yaw)[..., None]
+    rel = g["feet"][..., :2] - g["pos"][:, :, None, :2]
+    fx, fy = c * rel[..., 0] + s * rel[..., 1], c * rel[..., 1] - s * rel[..., 0]
+    lift = 100 * (np.percentile(g["feet"][..., 2], 98, axis=0) - np.percentile(g["feet"][..., 2], 2, axis=0))  # robot, foot
+    return {"speed_m_s": ahead / T, "sideways_cm_per_m": 100 * off / np.maximum(np.hypot(*end.T), 0.1), "heading_drift_deg": np.degrees(yaw[-1] - yaw[0]),
+            "crab_deg": np.degrees(np.arctan2(left, ahead)), "nose_up_deg": g["pitch"].mean(0), "pitch_swing_deg": g["pitch"].std(0),
+            "roll_deg": g["roll"].mean(0), "roll_swing_deg": g["roll"].std(0), "height_cm": 100 * g["pos"][..., 2].mean(0), "motor_load_pct": 100 * np.percentile(g["load"], 98, axis=0),
+            **{f"lift_{f}_cm": lift[:, k] for k, f in enumerate(("FL", "FR", "RL", "RR"))},
+            "front_apart_cm": 100 * (fy[..., 0] - fy[..., 1]).mean(0), "hind_apart_cm": 100 * (fy[..., 2] - fy[..., 3]).mean(0),
+            "front_pair_off_centre_cm": 100 * (fy[..., 0] + fy[..., 1]).mean(0) / 2, "hind_pair_off_centre_cm": 100 * (fy[..., 2] + fy[..., 3]).mean(0) / 2,
+            "front_left_ahead_cm": 100 * (fx[..., 0] - fx[..., 1]).mean(0), "hind_left_ahead_cm": 100 * (fx[..., 2] - fx[..., 3]).mean(0),
+            "front_lift_L_minus_R_cm": lift[:, 0] - lift[:, 1], "hind_lift_L_minus_R_cm": lift[:, 2] - lift[:, 3]}
+
+
+if args.gait:
+    for _ in range(10):                                      # lets the last picture be written
+        app.update()
+    g = {k: np.stack([s[k] for s in gait]) for k in gait[0]}
+    table, falls = {}, {}
+    for p, name in enumerate(NAMES):
+        mine = np.arange(p * one, (p + 1) * one)
+        walkers = mine[(KIND[mine] == "gait") & ~fell[mine]]
+        table[name] = {k: float(v.mean()) for k, v in walk_of({k: v[:, walkers] for k, v in g.items()}).items()} if len(walkers) else {}
+        for kind in ("gait", "curve", "spot"):
+            i = mine[KIND[mine] == kind]
+            if not len(i):
+                continue
+            up = i[~fell[i]]
+            f = falls.setdefault(name, {})[kind] = {"robots": len(i), "fell": int(fell[i].sum()), "fell_while_standing": int((fell[i] & (fell_at[i] > STOP[i])).sum())}
+            if kind != "gait" and len(up):
+                w = wander[up]
+                f.update(wander_median_m=float(np.median(w)), wander_worst_m=float(w.max()), over_30cm=int((w > 0.3).sum()), over_1m=int((w > 1).sum()),
+                         turned_deg=float(np.degrees(np.abs(heading[up, 1] - heading[up, 0])).mean()), asked_deg=float(np.degrees(np.abs(TURN[up]) * (STOP - TURN_START)[up]).mean()))
+    print(f"[go2] straight at {SPEED[0]} m/s for {args.gait:.0f} s, arm {args.arms}; mean over the robots still up. Left is positive.", flush=True)
+    print(f"[go2]   {'':26s}" + "".join(f"{n[:14]:>15s}" for n in NAMES), flush=True)
+    for k in next((v for v in table.values() if v), {}):
+        print(f"[go2]   {k:26s}" + "".join(f"{table[n].get(k, float('nan')):15.2f}" for n in NAMES), flush=True)
+    for name, kinds in falls.items():
+        for kind, f in kinds.items():
+            print(f"[go2] {name} {kind}: " + ", ".join(f"{k} {round(v, 2)}" for k, v in f.items()), flush=True)
+    (ROOT / f"runs/{args.out}.json").write_text(json.dumps({"gait": table, "falls": falls, "runs": runs}, indent=1))
+    print(f"[go2] {S['n'] / 200:.0f} s simulated in {time.time() - wall:.0f} s", flush=True)
+    os._exit(0)
 for w in args.turns or []:
     for a in args.arms:
         for c in args.creep:
@@ -326,12 +446,12 @@ while args.window and app.is_running():        # keep the window until it is clo
     app.update()
 if args.turns:
     os._exit(0)
-for rise in args.rises:
+for rise, name in ((rise, name) for rise in args.rises for name in NAMES):
     for a in args.arms:
-        rs = [r for r in runs if (r["rise"], r["arm"]) == (rise, a)]
+        rs = [r for r in runs if (r["rise"], r["arm"], r["policy"]) == (rise, a, name)]
         bad = {k: sum(r["result"] == k for r in rs) for k in sorted({r["result"] for r in rs} - {"OK"})}
         up = sum(r["reached_m"] > X0 + args.steps * args.tread + 0.4 for r in rs)
-        print(f"[go2] {rise * 100:.0f} cm, arm {a}: up and down {len(rs) - sum(bad.values())}/{len(rs)}, reached the top {up}/{len(rs)}, worst tilt {max(r['max_tilt_deg'] for r in rs)} deg {bad or ''}", flush=True)
+        print(f"[go2] {name}: {rise * 100:.0f} cm, arm {a}: up and down {len(rs) - sum(bad.values())}/{len(rs)}, reached the top {up}/{len(rs)}, worst tilt {max(r['max_tilt_deg'] for r in rs)} deg {bad or ''}", flush=True)
 if args.rays:
     w = np.array(wrong)
     print(f"[go2] rays against known heights: {w[:, 0].mean():.1%} of points too high (worst {w[:, 2].max():+.2f} m), {w[:, 1].mean():.1%} too low (worst {w[:, 3].min():+.2f} m)", flush=True)

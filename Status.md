@@ -1,4 +1,4 @@
-# Status: 31 December 2026
+# Status: 1 January 2027
 
 **Goal:** a Go2 robot dog finds its way between two warehouse floors in Isaac Sim, with a vision-language model (Qwen) deciding what to do next. Picking up boxes with its D1 arm comes later.
 
@@ -28,14 +28,41 @@ Plan: `quadruped-vlm-brain-project.md` · Open problems: `Issues.md` · How to r
 | Warehouse | Two floors, racks and boxes, from NVIDIA's pieces. Dark |
 | Way up | Ramp with a landing: two flights of 17 degrees, 8 m long in all. Back to the staircase: `stairs: kind` in `config/layout.yaml` |
 | Robot | Go2 with the D1 arm standing on its back |
-| Walking | Published policy (go2-stairs-rl). Walls and drops are hidden from it, because it got stuck or fell when it saw them |
+| Walking | Two published policies, changed by place. Floors: walks straight and stands still. Ramp: go2-stairs-rl, which climbs; walls and drops are hidden from it, because it got stuck or fell when it saw them |
 | Lidar | Ouster OS0 on the head, 10 clouds a second, about 51,000 points each. `./run.sh --lidar` |
 | ROS 2 in | `/cmd_vel` drives, `/arm_command` moves the arm |
 | ROS 2 out | `/odom`, `/tf`, `/joint_states`, `/front_cam/*`, `/clock`; with `--lidar` also `/points` |
 
 ## Test results
 
-### Walking (27 Dec, arm folded on the back)
+### New walk: one policy for the floors, one for the ramp (1 Jan)
+
+The old policy walked crooked. No published policy was found that walks straight **and** climbs the ramp, so two take turns.
+
+With the arm on, on a test field, without steering:
+
+| Test | Old policy | NVIDIA's (rough, 5.1) | **New on the floors** |
+|---|---|---|---|
+| Feet apart, front / hind | 16 / 11 cm | 24 / 19 cm | **32 / 33 cm** |
+| Nose up | 12.5 degrees | 7 degrees | **1.3 degrees** |
+| Curve, then stand 15 s: fell | 3 of 32 | 0 of 32 | **0 of 32**, wandered 1 cm at most |
+| Turn on the spot, then stand 15 s: fell | 7 of 32 | 1 of 32 | **0 of 32**, wandered 2 cm at most |
+| 17 degree ramp | **36 of 36** | 35 of 36 | 0 of 12 |
+
+In the warehouse, with both policies and Nav2:
+
+| Test | Result |
+|---|---|
+| 10 trips between the floors | **PASS, 10 of 10**, 1 to 23 cm off |
+| 10 goals on the ground floor, 10 on the upper floor | **PASS, 10 of 10 each**, 10 to 23 cm off |
+| Falls, touches | None in 30 goals and 22 changes of policy. Worst tilt just after a change: 26 degrees |
+| Standing 30 s, on each floor | 0 cm |
+| On the floors | Nose up 1.2 degrees, worst tilt 11 degrees. On the ramp still the old walk |
+
+- **Nav2's stopping distance had to change,** because the new policy brakes much faster. The 30 goals ran with 0.20 m and mostly ended a bit past the place. Now it is 0.30 m: 4 of 4 goals, 14 to 18 cm off.
+- **Not used:** NVIDIA's other Go2 policies (crouched, hardly lifted their feet) and `unitree-go2-walk-rough` by the same author as the new one (0 of 12 on the ramp). Not tried: walk-these-ways-go2 (MIT, needs more converting work).
+
+### Walking, old policy everywhere (27 Dec, arm folded on the back)
 
 | Test | Result |
 |---|---|
@@ -105,7 +132,19 @@ The simulator's time stands still while Qwen thinks (`/pause`), because the robo
 | Answer time | 2 to 5 s for a decision, 20 to 26 s for a picture |
 | `tests/test_brain.py` | 79 of 79 |
 
-### Nav2 on each floor (31 Dec)
+### Brain and chat page with the new walk (1 Jan)
+
+| Test | Result |
+|---|---|
+| "find the red box", through the chat page's code | PASS in 145 s: looked at the dock first, then found it at `rack_G1` |
+| "go home" | PASS in 41 s, 17 cm off |
+| Closing the real chat page | PASS: time stands still, the robot moved 0 cm |
+| Stop on the ramp (way up), then go on to `rack_U1` | PASS, 1 run, with the old walk |
+| Putting the robot back at `home` from the upper floor, then driving | PASS, 1 run, with the old walk |
+| `brain/score.py`, 30 sentences and 12 extra ones | 29 of 30 and 11 of 12 (Issue 31) |
+| All tests in `tests/` | 151 of 151 |
+
+### Nav2 on each floor, old walk (31 Dec)
 
 "Reached" is measured from the robot's true position once it stands: within 0.25 m and 20 degrees, no fall, nothing touched.
 
@@ -118,7 +157,7 @@ The simulator's time stands still while Qwen thinks (`/pause`), because the robo
 
 One run each with the final settings. The ground floor needed four tries (2, 6 and 7 of 10 before); what was wrong each time is in `Issues.md` under "Solved".
 
-### Trips between the floors (31 Dec)
+### Trips between the floors, old walk (31 Dec)
 
 Nav2 to the ramp, over it along a fixed path, the other floor's map is loaded on the landing, Nav2 to the place.
 
@@ -149,39 +188,11 @@ One run. The test counts everything beside the ramp as solid, so a touch of its 
 | `arm_test.py --load`, 0.3 kg fixed in the gripper (`./run.sh --payload 0.3`) | 6 of 7 poses hold, robot stays up. Only "stretched level" fails, as calculated |
 | Same with 0.6 kg | 3 of 7 poses hold |
 
-## Main weakness: turning on the spot, then standing
+## The old policy's weaknesses, now only on the ramp
 
-| Question | Answer |
-|---|---|
-| What happens | The robot tips over while standing after a stop, or ignores the turn |
-| How to avoid it | Turn while walking. On the keyboard: `u` and `o` instead of `j` and `l`. Even so, it fell in the 4th round in two keyboard runs |
-| Likely reasons | The policy's authors call stopping its weakest behaviour, and it never had an arm. The hind feet are only 11 cm apart on flat ground (normal: 34 cm). Not proven |
-| Tried without success | Moving the legs to a standing pose after a stop; firmer joints |
-| Helped a little | Mounting the arm further forward |
-
-## The limp (31 Dec)
-
-Straight walk at 0.5 m/s in the warehouse, measured from the joints 50 times a second.
-
-| | With the arm | Arm 98% lighter |
-|---|---|---|
-| Hardest any leg motor worked | 42% of its limit | 26% |
-| Body | Tail sags, nose up 13 degrees | Nose up 3 degrees |
-| Front feet lift | About 1 cm or less | Same |
-| Hind feet lift | 5.5 cm | 4 cm |
-| Hind feet apart | 11 cm | 11 cm |
-
-- **Cause:** the uneven steps and the narrow hind feet come from the policy, because they stay when the weight is gone. The weight adds the sag. The motors are strong enough, and the feet don't slip.
-- **Tried:** a published policy for a Go2 with a Z1 arm (`m3/go2z1-walking-rsl-rl-v2`, Apache-2.0, flat ground only). Its undocumented input order was worked out from the weights.
-
-| Test, 32 robots each | Current policy | Go2 + Z1 policy |
-|---|---|---|
-| Turn on the spot 4 s, then stand 15 s | 27 of 32 (2 fell, 3 left their lane) | 31 of 32 (1 fell) |
-| Curve 6 s, then stand 5 s | 30 of 32 (2 left their lane) | 32 of 32 |
-| 17 degree ramp, 12 robots | Climbs it (see above) | **0 of 12** |
-| Straight walk | Straight, tail sagging | Crouched, one hind leg dragging, drifts to the side, motors at their limit |
-
-**Not used:** it can't climb the ramp and walks worse.
+- **It limps** (measured 31 Dec): front feet lift about 1 cm, hind feet 5.5 cm and only 11 cm apart, tail sagging. It is the policy's habit: the motors work at 42% of their limit, and the feet don't slip.
+- **It falls or wanders off** after turning on the spot or stopping. So: don't stop on the ramp for long, and never turn on the spot there.
+- **Tried without success:** a standing pose after a stop, firmer joints, steering it back to its spot, and a policy for a Go2 with a Z1 arm (0 of 12 on the ramp).
 
 ## Our own training (27 Dec): not used
 

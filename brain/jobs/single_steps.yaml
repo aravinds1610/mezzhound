@@ -31,8 +31,8 @@
 # look, where am I, report, finish
 - {say: "what do you see?", accept: [{skill: look}]}
 - {say: "take a picture", accept: [{skill: look}]}
-- {say: "where are you?", accept: [{skill: where_am_i}]}
-- {say: "which floor are you on?", accept: [{skill: where_am_i}]}
+- {say: "where are you?", accept: [{skill: where_am_i}, {skill: report}]}
+- {say: "which floor are you on?", accept: [{skill: where_am_i}, {skill: report}]}
 - {say: "tell me that you are ready", accept: [{skill: report}]}
 - {say: "thank you, that was all, you are finished", accept: [{skill: done}]}
 

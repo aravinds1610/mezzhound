@@ -1,6 +1,6 @@
 """The layered map: lidar points that are already placed in the building become floor height and free/blocked/unknown per 5 cm cell,
 in three layers: ground, ramp, upper. numpy and scipy only, no ROS. Used by map_live.py.
-  /usr/bin/python3 scripts/layered_map.py build runs/lidar_trip.npz --out maps          -> layered.npz, ground.pgm/.yaml, upper.pgm/.yaml
+  /usr/bin/python3 scripts/layered_map.py build runs/lidar_short.npz --out maps          -> layered.npz, ground.pgm/.yaml, upper.pgm/.yaml
   /usr/bin/python3 scripts/layered_map.py picture maps/layered.npz maps/layered.png
 
 How it works (point cloud tomography, simplified): points are counted in small boxes (voxels). In each column of boxes, a thin dense

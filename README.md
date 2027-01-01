@@ -70,7 +70,7 @@ The full list is in [Issues.md](Issues.md).
 
 | Problem | For now |
 |---|---|
-| The robot can't stand still: it drifts and can fall | The simulator's time stops while Qwen thinks. A real robot can't do that |
+| On the ramp the robot can't stand still: it drifts and can fall. On the floors it stands still since 1 Jan | The simulator's time stops while Qwen thinks. A real robot can't do that |
 | At the right rack, Qwen pointed to a blue crate instead of the small blue box | Open |
 | Qwen needs 20 to 26 s for a picture on the processor | It does not fit on an 8 GB graphics card next to Isaac Sim |
 | The arm moves on command, but picks nothing up | Planned for later |
@@ -79,7 +79,7 @@ The full list is in [Issues.md](Issues.md).
 <summary>Files that are not in this repository</summary>
 
 - **NVIDIA's robot, warehouse and lidar models** (1.1 GB): `scripts/fetch_assets.py` downloads them into `assets/nvidia/`. The lidar also needs `Isaac/Sensors/Ouster/OS0/` and `meshes/os0`.
-- **Walking policy and arm model:** their authors state no licence, so they can't be shared here. The sources are under "Versions and sources".
+- **Walking policies and arm model:** the ramp policy and the arm come without a licence, so they can't be shared here. The floor policy may be shared (BSD-3-Clause) but has to be converted. The sources are under "Versions and sources".
 - **The robot itself** (`worlds/go2_d1.usd`): `scripts/build_robot.py` builds it from those files.
 
 </details>
@@ -135,7 +135,7 @@ Checks of the brain:
 | `scripts/build_world.py` | Builds `worlds/warehouse.usda`: hall, upper floor, ramp (or stairs), racks, boxes, robot |
 | `scripts/render_views.py` | Saves five pictures of the scene to `runs/view_*.png` |
 | `run.sh`, `scripts/run_sim.py` | Runs the simulator with the walking policy and the ROS 2 bridge |
-| `scripts/go2_policy.py` | The walking policy: what goes in, what comes out, the motor model |
+| `scripts/go2_policy.py` | The two walking policies, one for the floors and one for the ramp: what goes in, what comes out, the motor model |
 | `scripts/ground_rays.py` | Measures the ground height around the robot, for the policy |
 | `scripts/check_ros.py` | Pass/fail test: stand, walk, turn, stop, camera |
 | `scripts/climb_test.py` | Pass/fail test: from home up the ramp to the upper floor and back, turning in curves |
@@ -150,27 +150,27 @@ Checks of the brain:
 | `scripts/go_to.py` | Sends the robot to named places and measures how well it arrives |
 | `brain/` | The brain: Qwen chooses, the code checks and carries out. See `brain/README.md` |
 | `training/` | Continues the training of the walking policy; results in `Status.md` |
-| `scripts/go2_stair_test.py` | Many robots at once on test stairs or turning on the spot, to measure how reliable walking is |
-| `scripts/stair_test.py`, `scripts/stair_policy.py` | Old: the same for Spot, which could not climb these stairs |
+| `scripts/go2_stair_test.py` | Many robots at once on test stairs, a ramp, straight on, in curves or turning on the spot. Compares several walking policies in one run |
 
 </details>
 
 <details>
 <summary>Limits of the walking and the arm</summary>
 
-- **Turning on the spot.** With the arm on, the robot sometimes falls after it: 11 of 64 in `go2_stair_test.py`. Turn while walking instead:
-  64 of 64 stayed up. `climb_test.py` and `check_ros.py` do that.
+- **Two walking policies take turns.** On the floors one that walks straight and stands still, but can't climb. On the ramp, and up to 0.9 m before it, the older
+  one that climbs. `run_sim.py` changes between them by the robot's place. `./run.sh --policy FILE` uses one policy everywhere.
+- **Turning on the spot.** On the floors: 32 of 32 robots stayed up. On the ramp don't do it: the ramp's policy falls in about 1 of 5 cases.
 - **The staircase** (`stairs: kind: stairs` in `config/layout.yaml`): 5 round trips and 2 falls, both while turning on the landing.
-- **Standing still.** After a stop the robot sometimes walks off by itself. Give it the next goal soon, or stop the simulator.
+- **Standing still** works on the floors: 0 cm in 30 s. On the ramp the robot may walk off by itself.
 - Turning is capped at 0.5 rad/s in `run_sim.py`: with the arm on, the robot can tip over when it turns on the spot at 0.8 or more.
-- Turning on the spot always happens at 0.4 rad/s with a slight backward creep, whatever speed is asked: the policy ignores slow
+- Near the ramp, turning on the spot always happens at 0.4 rad/s with a slight backward creep, whatever speed is asked: its policy ignores slow
   right turns and swings wide in fast ones.
-- Drops, railings and walls around the robot are hidden from the policy (`hide_edges` in `ground_rays.py`): it never saw them in
+- The floor's policy doesn't look at the ground at all. Drops, railings and walls are hidden from the ramp's policy (`hide_edges` in `ground_rays.py`): it never saw them in
   training and got stuck or fell on the stairs and the landing. So it does not avoid edges: whoever steers it has to.
 - The arm is light-duty: Unitree gives 0.5 kg. Calculated for our model (3.3 Nm shoulder, motor weights estimated): about 0.6 kg with the gripper
   36 cm forward, 0.2 kg stretched out level. Tested in the simulator with the weight fixed in the gripper: 0.3 kg holds in all normal poses, 0.6 kg does not.
   The gripper opens at most 7.8 cm. The arm can also pass through itself and the robot, because collisions between the robot's own parts are off.
-- The policy is told the exact ground height around the robot, and `/odom` is the exact position. A real robot has neither.
+- The ramp's policy is told the exact ground height around the robot, and `/odom` is the exact position. A real robot has neither.
 
 </details>
 
@@ -178,7 +178,8 @@ Checks of the brain:
 <summary>Versions and sources</summary>
 
 Isaac Sim 6.2.0, ROS 2 Jazzy, Ubuntu 24.04. From other people, see `SOURCE.txt` in each folder:
-- Walking policy: [go2-stairs-rl](https://github.com/qianen6/go2-stairs-rl), `assets/policies/go2_stairs`. No licence stated: don't publish the file.
+- Walking on the floors: [unitree-go2-walk-flat-isaaclab](https://huggingface.co/diasAiMaster/unitree-go2-walk-flat-isaaclab), `assets/policies/go2_flat`. BSD-3-Clause.
+- Walking on the ramp: [go2-stairs-rl](https://github.com/qianen6/go2-stairs-rl), `assets/policies/go2_stairs`. No licence stated: don't publish the file.
 - D1 arm model: [D1Training](https://github.com/Lukasterixx/D1Training), `assets/d1_arm`. No licence stated: don't publish the files.
 - Go2 model and warehouse: NVIDIA, `assets/nvidia`.
 

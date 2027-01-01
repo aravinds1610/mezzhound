@@ -17,7 +17,9 @@ import yaml
 
 from brain import (HOST, MAX_TURNS, MODEL, MODEL_TIME_LIMIT, RUNS, ModelError, ModelTimeout, Ollama, answer_schema,
                    check_model_name, decide, describe, messages_for)
-from skills import load_places, skill_list
+from skills import load_places, skill_list, whereabouts
+
+HERE = whereabouts("ground")          # where the robot is said to stand
 
 JOBS = Path(__file__).resolve().parent / "jobs"
 
@@ -86,7 +88,7 @@ def main(argv=None):
     ask = Ollama(args.model, args.host, answer_schema(skills, places), args.model_time_limit)
 
     def one(sentence):
-        return decide(ask, messages_for(sentence, [], skills, places, 1, MAX_TURNS), skills, places)
+        return decide(ask, messages_for(sentence, [], skills, places, 1, MAX_TURNS, here=HERE), skills, places)
 
     results = []
     try:

@@ -4,12 +4,15 @@
   .venv/bin/python brain/chat.py [--port 7860] [--no-browser]
 
 Needs the simulator, launch/nav.launch.py and Ollama. Only this computer can open the page. One job at a time.
-The robot can't stand still by itself (Issue 20), so the simulator is paused while Qwen thinks and between two commands.
+It remembers what it saw at each place (runs/brain/memory.json, also after a restart) and the last commands of the conversation.
+The robot can't stand still by itself (Issue 20), so the simulator is paused while Qwen thinks and between two commands,
+and stays paused when the page is closed.
 """
 import argparse
 import json
 import os
 import queue
+import signal
 import threading
 import time
 
@@ -19,6 +22,7 @@ import gradio as gr  # noqa: E402
 import brain  # noqa: E402
 from skills import load_places  # noqa: E402
 
+TALK = 4                 # so many earlier commands go along with a new one
 EXAMPLES = ["go to rack G1", "find the blue box", "which floor are you on?", "go to the dock and tell me what you see there", "go home"]
 
 
@@ -27,10 +31,12 @@ class Feed(brain.Log):
 
     def __init__(self, runs):
         super().__init__(runs)
-        self.events = queue.Queue()
+        self.events, self.told = queue.Queue(), []
 
     def write(self, event, **fields):
         super().write(event, **fields)
+        if event == "skill" and fields["skill"] == "report":
+            self.told.append(fields["args"]["text"])
         self.events.put({"event": event, **fields})
 
 
@@ -89,7 +95,10 @@ def busy_with(e):
 class Jobs:
     """Carries out one command at a time, in a thread of its own, so that it goes on when the page is closed."""
 
-    def __init__(self, skills, places, ask, pause, runs=brain.RUNS):
+    def __init__(self, skills, places, ask, pause, runs=brain.RUNS, here=lambda: None, fell=lambda: False, put_back=lambda: False):
+        """here: a function that says in words where the robot stands. fell: whether it lies on the ground. put_back: puts it back at `home`."""
+        self.fell, self.put_back = fell, put_back
+        self.here, self.memory, self.talk = here, brain.Memory(runs / "memory.json"), []
         self.skills, self.places, self.pause, self.runs = skills, places, pause, runs
         self.stopped, self.one, self.stuck, self.thread = threading.Event(), threading.Lock(), None, None
         self.ask = brain.Paused(brain.Stoppable(ask, self.stopped), pause)
@@ -100,6 +109,9 @@ class Jobs:
             return f"I can't start anything: {self.stuck} Then restart this page."
         if not self.one.acquire(blocking=False):
             return "The robot is still busy. Press Stop first, or wait."
+        if self.fell():
+            self.one.release()
+            return brain.FELL
         self.stopped.clear()
         feed = Feed(self.runs)
         self.thread = threading.Thread(target=self.work, args=(command, feed), daemon=True)
@@ -110,7 +122,8 @@ class Jobs:
         outcome, message = "error", "crashed"
         try:
             feed.write("job", command=command, model=getattr(self.ask.ask.ask, "model", None), system_prompt=brain.system_prompt(self.skills, self.places))
-            outcome, message, _ = brain.run(command, self.ask, self.skills, self.places, feed, stopped=self.stopped)
+            outcome, message, _ = brain.run(command, self.ask, self.skills, self.places, feed, stopped=self.stopped,
+                                             here=self.here(), memory=self.memory, talk=self.talk[-TALK:])
             if "did not stop when told to" in message:                # it may still be driving: nothing else may start
                 self.stuck = message
         except brain.Stopped:
@@ -120,11 +133,32 @@ class Jobs:
         finally:
             if not self.stuck:
                 self.pause(True)                                      # until the next command
+            self.talk.append((command, " ".join(feed.told + [message])))
             self.one.release()
             feed.write("end", outcome=outcome, message=message)
 
     def stop(self):
         self.stopped.set()
+
+    def home(self, chat):
+        """Puts the robot back at `home`, such as after a fall. Not during a job."""
+        if self.stuck or not self.one.acquire(blocking=False):
+            return (chat or []) + [say("The robot is still busy. Press Stop first, or wait.")]
+        try:
+            good = self.put_back()
+            self.pause(True)
+        finally:
+            self.one.release()
+        return (chat or []) + [say("🏠 The robot stands at `home` again." if good else "❌ I could not put the robot back. Is the simulator running?")]
+
+    def forget(self):
+        """Forgets what was seen and said. Not during a job."""
+        if self.one.acquire(blocking=False):
+            self.memory.forget()
+            self.talk = []
+            self.one.release()
+            return []
+        return gr.skip()
 
 
 def talk(jobs, command, chat):
@@ -157,9 +191,17 @@ def talk(jobs, command, chat):
     yield chat
 
 
+def send(jobs, command, chat):
+    """Empties the text box once, at the start: later the person may already be typing the next command."""
+    box = ""
+    for shown in talk(jobs, command, chat or []):
+        yield box, shown
+        box = gr.skip()
+
+
 def page(jobs):
-    def send(command, chat):
-        yield from (("", c) for c in talk(jobs, command, chat or []))
+    def submit(command, chat):
+        yield from send(jobs, command, chat)
 
     with gr.Blocks(title="Mezzhound", fill_height=True) as blocks:
         gr.Markdown("### Mezzhound\nTell the robot dog what to do. It can walk to places on both floors and look; it can't pick anything up yet.")
@@ -168,10 +210,14 @@ def page(jobs):
             text = gr.Textbox(show_label=False, placeholder="For example: find the blue box", scale=8, autofocus=True)
             go = gr.Button("Send", variant="primary", scale=1)
             halt = gr.Button("Stop", variant="stop", scale=1)
+            home = gr.Button("Back to home", scale=1)
+            forget = gr.Button("Forget", scale=1)
         gr.Examples(EXAMPLES, text, label="Examples")
         for event in (go.click, text.submit):
-            event(send, [text, chat], [text, chat], concurrency_limit=None, show_progress="hidden", api_name=False)
+            event(submit, [text, chat], [text, chat], concurrency_limit=None, show_progress="hidden", api_name=False)
         halt.click(jobs.stop, queue=False, show_progress="hidden", api_name=False)       # not in the queue: it acts at once
+        home.click(jobs.home, chat, chat, show_progress="hidden", api_name=False)
+        forget.click(jobs.forget, None, chat, queue=False, show_progress="hidden", api_name=False)
     return blocks
 
 
@@ -182,13 +228,16 @@ def main():
     ap.add_argument("--model", default=brain.MODEL)
     ap.add_argument("--host", default=brain.HOST, help="where Ollama listens")
     args = ap.parse_args()
+    for ended in (signal.SIGTERM, signal.SIGHUP):                     # also when its terminal is closed: stop the robot first
+        signal.signal(ended, signal.default_int_handler)
     problem = brain.check_model_name(args.model)
     if problem:
         ap.error(problem)
     from robot_skills import Robot
     robot, places = Robot(), load_places()
     skills = robot.skills()
-    jobs = Jobs(skills, places, brain.Ollama(args.model, args.host, brain.answer_schema(skills, places)), robot.pause)
+    jobs = Jobs(skills, places, brain.Ollama(args.model, args.host, brain.answer_schema(skills, places)), robot.pause,
+                here=lambda: robot.here().get("here"), fell=robot.fell, put_back=robot.put_back)
     robot.pause(True)
     page(jobs).launch(server_name="127.0.0.1", server_port=args.port, inbrowser=not args.no_browser, share=False,
                       allowed_paths=[str(brain.RUNS)], prevent_thread_lock=True)
@@ -200,7 +249,9 @@ def main():
     jobs.stop()
     if jobs.thread:
         jobs.thread.join(brain.STOP_TIME + 2)
-    robot.pause(False)
+    if robot.pause(True):                                             # told to stand, the robot walks off by itself (Issue 20)
+        print("The simulator stays paused. To go on without this page, press Play in its window or run:\n"
+              "  ros2 service call /pause std_srvs/srv/SetBool '{data: false}'")
     robot.close()
 
 

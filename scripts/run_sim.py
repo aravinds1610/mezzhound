@@ -2,23 +2,36 @@
 
 ROS 2 in:   /cmd_vel       geometry_msgs/Twist  (stops if nothing arrives for 0.5 s)
             /arm_command   sensor_msgs/JointState  names and wanted positions (rad; Joint7_1, Joint7_2: m). Moves there at a calm speed
+Services:   /pause         std_srvs/SetBool   stops and starts the time, like the Pause and Play buttons
+            /reset         std_srvs/Trigger   puts the robot back at `home` on its feet, such as after a fall. Needs the time running
 ROS 2 out:  /clock, /odom, /tf (odom -> base_link, odom -> base_footprint), /joint_states      50 Hz, sim time
             /front_cam/image_raw, /front_cam/camera_info               5 Hz
             /points, /tf_static (base_link -> lidar)                   10 Hz, only with --lidar
 /odom is the simulator's true pose, so nothing drifts yet.
 
-The walking policy and motor model are in go2_policy.py. The arm starts folded; its motors hold it wherever it was sent.
+Two walking policies take turns (go2_policy.py): one on the floors, one on the ramp and just before it. The arm starts folded; its motors hold it wherever it was sent.
 The policy needs the ground height around the robot: this script measures it with rays, which a real robot can't do.
 """
 import argparse
+import ctypes
+import fcntl
 import json
 import math
 import os
+import signal
 import sys
 import time
 from pathlib import Path
 
-from isaacsim import SimulationApp
+ctypes.CDLL(None).prctl(1, signal.SIGKILL)     # ends with the script that started it, so that no second simulator is left running (Issue 5)
+(Path(__file__).resolve().parent.parent / "runs").mkdir(exist_ok=True)
+only_one = open(Path(__file__).resolve().parent.parent / "runs/sim.lock", "w")       # locked here and not in run.sh: there, Isaac Sim's helper programs kept the lock
+try:
+    fcntl.flock(only_one, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    sys.exit("[sim] a simulator is already running. Two at once would mix up every test.")
+
+from isaacsim import SimulationApp  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--headless", action="store_true")
@@ -30,7 +43,7 @@ ap.add_argument("--camera", type=float, nargs=3, default=[-1.2, -2.6, 1.3], help
 ap.add_argument("--follow", action="store_true", help="the camera in the window stays behind the robot (to look around freely: choose Perspective in the viewport's camera menu)")
 ap.add_argument("--payload", type=float, default=0.0, metavar="KG", help="for testing: a small box of this weight, fixed in the gripper")
 ap.add_argument("--lidar", action="store_true", help="put a 3D lidar (Ouster OS0) on the head and publish /points, for mapping")
-ap.add_argument("--policy", type=Path, help="another policy.npz than go2_policy.FILE")
+ap.add_argument("--policy", type=Path, help="this policy.npz everywhere, instead of one for the floors and one for the ramp")
 args, _ = ap.parse_known_args()
 app = SimulationApp({"headless": args.headless, "width": 1280, "height": 720, "multi_gpu": False})
 
@@ -48,6 +61,7 @@ app.update()
 import omni.graph.core as og  # noqa: E402
 import rclpy  # noqa: E402
 import usdrt.Sdf  # noqa: E402
+import yaml  # noqa: E402
 from geometry_msgs.msg import TransformStamped, Twist  # noqa: E402
 from isaacsim.core.rendering_manager import RenderingManager  # noqa: E402
 from isaacsim.core.simulation_manager import SimulationEvent, SimulationManager  # noqa: E402
@@ -56,12 +70,12 @@ from rclpy.qos import DurabilityPolicy, QoSProfile  # noqa: E402
 from rclpy.time import Time  # noqa: E402
 from rosgraph_msgs.msg import Clock  # noqa: E402
 from sensor_msgs.msg import JointState  # noqa: E402
-from std_srvs.srv import SetBool  # noqa: E402
+from std_srvs.srv import SetBool, Trigger  # noqa: E402
 from tf2_msgs.msg import TFMessage  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-from go2_policy import FILE, LEGS, STAND, Go2Policy, rotation, torque  # noqa: E402
+from go2_policy import FILE, FLAT, LEGS, STAND, Go2Policy, rotation, torque  # noqa: E402
 from ground_rays import ground_height, hide_edges  # noqa: E402
 
 ROBOT = "/World/robot/go2/"
@@ -71,6 +85,7 @@ ARM_SPEED, GRIPPER_SPEED = 0.5, 0.02           # rad/s, m/s
 LIMIT = np.array([1.0, 0.4, 0.5], np.float32)  # vx, vy (m/s), turn (rad/s). With the arm on it can fall when turning at 0.8 or more
 PHYSICS_DT, FRAME_DT = 1 / 200, 1 / 20         # physics step, sim time per rendered frame
 CAM_EVERY = 4                                  # one image every 4 frames = 5 Hz
+RAMP_NEAR, RAMP_LEFT = 0.9, 1.2                # the ramp's policy takes over this far before the ramp's foot or top, and the floor's this far after it (m)
 LIDAR_AT = (0.24, 0.0, 0.12)                   # foot of the lidar: on the head, seen from the body (m). It adds no weight to the robot
 
 if not omni.usd.get_context().open_stage(str(ROOT / "worlds/warehouse.usda")):
@@ -144,6 +159,8 @@ class Bridge:
         self.node.create_subscription(Twist, "cmd_vel", self.on_cmd, 10)
         self.node.create_subscription(JointState, "arm_command", self.on_arm, 10)
         self.node.create_service(SetBool, "pause", self.on_pause)
+        self.node.create_service(Trigger, "reset", self.on_reset)
+        self.again = False                         # put the robot back at the next physics step
         self.clock = self.node.create_publisher(Clock, "clock", 10)
         self.odom = self.node.create_publisher(Odometry, "odom", 10)
         self.tf = self.node.create_publisher(TFMessage, "tf", 10)
@@ -166,18 +183,23 @@ class Bridge:
         answer.success = True
         return answer
 
+    def on_reset(self, request, answer):
+        self.again, self.cmd_time, self.arm = True, -1e9, {}
+        answer.success = True
+        return answer
+
     def on_arm(self, m):
         known = {n: p for n, p in zip(m.name, m.position) if n.startswith("Joint") and math.isfinite(p)}
         if len(known) < len(m.name) or len(m.name) != len(m.position):
             print("[sim] /arm_command: ignored names or positions that are not the arm's:", list(m.name), flush=True)
         self.arm.update(known)
 
-    def command(self):
+    def command(self, creep=True):
         if time.time() - self.cmd_time > 0.5:
             return np.zeros(3, np.float32)
         vx, vy, turn = self.cmd
-        if abs(turn) > 0.05 and math.hypot(vx, vy) < 0.1:
-            # Turning on the spot. The policy ignores slow right turns and swings up to 1 m wide in fast ones; measured best
+        if creep and abs(turn) > 0.05 and math.hypot(vx, vy) < 0.1:
+            # Turning on the spot. The ramp's policy ignores slow right turns and swings up to 1 m wide in fast ones; measured best
             # with go2_stair_test.py --turns: 0.4 rad/s while creeping backward (goes on less than 0.1 m, same both ways).
             return np.array([-0.1, 0.0, math.copysign(0.4, turn)], np.float32)
         return self.cmd
@@ -213,8 +235,12 @@ class Robot:
     """Runs before every 5 ms physics step: policy at 50 Hz, motor torques at 200 Hz."""
 
     def __init__(self, bridge):
-        self.bridge, self.art, self.n, self.fell = bridge, None, 0, False
-        self.policy, self.target, self.seen = Go2Policy(1, self.look, args.policy or FILE), STAND[None].copy(), None
+        self.bridge, self.art, self.n, self.fell, self.stand_until = bridge, None, 0, False, 100
+        self.policies = {where: Go2Policy(1, self.look, args.policy or file) for where, file in (("floor", FLAT), ("ramp", FILE))}
+        self.where, self.target, self.seen = "floor", STAND[None].copy(), None
+        s = yaml.safe_load((ROOT / "config/layout.yaml").read_text())["stairs"]
+        (x, y), self.ramp_x = s["at"], s["at"][0]
+        self.ramp_y = y + s["flight_1"][0] - 0.1, y + s["flight_2"][1] + 0.1
         self.record = open(ROOT / "runs/record.jsonl", "w") if args.record else None
         self.record_all = open(ROOT / "runs" / args.record_all, "w") if args.record_all else None
 
@@ -230,7 +256,24 @@ class Robot:
         self.names, dev = list(art.shared_metatype.dof_names), art.get_dof_positions().device
         self.legs, self.device = np.array([self.names.index(j) for j in LEGS]), dev
         self.index = wp.array([0], dtype=wp.uint32, device=dev)
-        # start cleanly: the model file has straight legs, so the floor has already pushed the robot by now
+        self.arm_ids = [i for i, name in enumerate(self.names) if name.startswith("Joint")]
+        self.limits, self.art = art.get_dof_limits().numpy()[0], art
+        self.put_back()       # start cleanly: the model file has straight legs, so the floor has already pushed the robot by now
+        print(f"[sim] robot ready: {len(self.names)} joints, {art.get_masses().numpy().sum():.1f} kg, physics on {dev}", flush=True)
+        return True
+
+    def choose(self, x, y):
+        """The policy for this spot. Two distances, so that it doesn't change back and forth on the border."""
+        near = self.ramp_y[0] < y < self.ramp_y[1] and x < self.ramp_x + (RAMP_LEFT if self.where == "ramp" else RAMP_NEAR)
+        where = "ramp" if near else "floor"
+        if where != self.where:
+            self.where, self.policies[where].last = where, np.zeros((1, 12), np.float32)
+            print(f"[sim] walking policy for the {where}", flush=True)
+        return self.policies[where]
+
+    def put_back(self):
+        """At the start place, standing, arm folded, nothing moving."""
+        art, dev = self.art, self.device
         q = np.zeros((1, len(self.names)), np.float32)
         q[:, self.legs] = STAND
         for j, a in FOLDED.items():
@@ -239,12 +282,11 @@ class Robot:
         art.set_root_velocities(wp.zeros((1, 6), dtype=wp.float32, device=dev), self.index)
         art.set_dof_positions(wp.array(q, dtype=wp.float32, device=dev), self.index)
         art.set_dof_velocities(wp.zeros(q.shape, dtype=wp.float32, device=dev), self.index)
-        self.arm_ids = [i for i, name in enumerate(self.names) if name.startswith("Joint")]
-        self.limits, self.hold = art.get_dof_limits().numpy()[0], q.copy()       # hold: where the motors keep each joint
+        self.hold = q.copy()                                     # where the motors keep each joint
         art.set_dof_position_targets(wp.array(q, dtype=wp.float32, device=dev), self.index)
-        self.art = art
-        print(f"[sim] robot ready: {len(self.names)} joints, {art.get_masses().numpy().sum():.1f} kg, physics on {dev}", flush=True)
-        return True
+        self.target, self.stand_until = STAND[None].copy(), self.n + 100
+        for policy in self.policies.values():
+            policy.last = np.zeros((1, 12), np.float32)
 
     def step(self, dt, context):
         try:
@@ -260,19 +302,25 @@ class Robot:
         if self.art is None:
             self.attach()
             return
+        if self.bridge.again:
+            self.bridge.again = False
+            self.put_back()
+            print("[sim] robot put back at its start", flush=True)
+            return
         art = self.art
         q, qd = art.get_dof_positions().numpy(), art.get_dof_velocities().numpy()
         if self.n % 4 == 0:
             root, vel = art.get_root_transforms().numpy(), art.get_root_velocities().numpy()
             R = rotation(root[:, 3:7])[0]
-            if self.n >= 100:  # hold the standing pose for the first 0.5 s
-                cmd = self.bridge.command()
-                self.target = self.policy.act(root, vel, q[:, self.legs], qd[:, self.legs], cmd[None])
+            if self.n >= self.stand_until:  # hold the standing pose for the first 0.5 s
+                policy = self.choose(*root[0, :2])
+                cmd = self.bridge.command(creep=self.where == "ramp" or args.policy)
+                self.target = policy.act(root, vel, q[:, self.legs], qd[:, self.legs], cmd[None])
                 if self.record_all:
-                    g = self.seen[0]
+                    g = self.seen[0] if self.seen is not None else np.zeros(1)          # the floor's policy doesn't look at the ground
                     self.record_all.write(json.dumps({
                         "t": self.n * PHYSICS_DT, "wall": time.time(), "cmd": cmd.tolist(), "pose": root[0].tolist(), "vel": vel[0].tolist(),
-                        "q": q[0].tolist(), "qd": qd[0].tolist(), "target": self.target[0].tolist(), "ground": [float(g.min()), float(g.max())]}) + "\n")
+                        "policy": self.where, "q": q[0].tolist(), "qd": qd[0].tolist(), "target": self.target[0].tolist(), "ground": [float(g.min()), float(g.max())]}) + "\n")
                     self.record_all.flush()
             if self.record and self.seen is not None and self.n % 40 == 0:
                 self.record.write(json.dumps({"t": self.n * PHYSICS_DT, "pose": root[0].tolist(), "cmd": self.bridge.command().tolist(),
@@ -282,7 +330,7 @@ class Robot:
                                 self.names, q[0], qd[0])
             fell = bool(R[2, 2] < 0.5)
             if fell and not self.fell:
-                print("[sim] ROBOT FELL: stop and restart", flush=True)
+                print("[sim] ROBOT FELL. Put it back:  ros2 service call /reset std_srvs/srv/Trigger", flush=True)
             self.fell = fell
         if self.bridge.arm and self.n % 4 == 0:
             for i in self.arm_ids:

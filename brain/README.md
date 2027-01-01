@@ -3,7 +3,7 @@
 You type a command. A vision-language model picks **one skill at a time** from a fixed list. Tested code carries it out.
 The model never steers the robot.
 
-- **Looking and deciding are two questions.** After `look`, the model lists what it sees. It then decides from that text, and still knows it at the next rack. Every job starts with an empty memory.
+- **Looking and deciding are two questions.** After `look`, the model lists what it sees. It then decides from that text, and still knows it at the next rack. In the terminal every job starts with an empty memory; the chat page remembers (see below).
 - **The simulator's time stands still while the model thinks**, because the robot drifts and can fall when it has to stand (Issue 20). `--no-pause` turns that off. A real robot can't do this.
 
 | File | What it is |
@@ -49,8 +49,18 @@ Then, with the simulator and Nav2 running and ROS 2 sourced:
     .venv/bin/python brain/chat.py                       # opens http://127.0.0.1:7860, for this computer only
     .venv/bin/python -m pytest tests/test_chat.py        # its tests: no simulator, no Ollama
 
-**Stop** acts at once, also while the model thinks. Between two commands the simulator is paused, because the robot can't stand still.
-Every command starts without memory of the one before.
+| Button | What it does |
+|---|---|
+| **Stop** | Stops at once, also while the model thinks |
+| **Back to home** | Puts the robot back at `home` on its feet, such as after a fall. Only possible in simulation |
+| **Forget** | Empties the robot's memory and the chat |
+
+- **Memory:** the page remembers what the robot saw at each place (`runs/brain/memory.json`, also after a restart) and the last 4 commands.
+- **The simulator is paused between two commands and stays paused when you close the page**, because the robot can't stand still by itself. To go on without the page, press Play in the simulator's window, or:
+
+      ros2 service call /pause std_srvs/srv/SetBool '{data: false}'
+
+- **After a fall** the job ends at once and the page asks you to press "Back to home".
 
 ### Without the page
 Ctrl+C stops the job and cancels the running skill. Useful options: `--max-turns 15`, `--model-time-limit 120`
