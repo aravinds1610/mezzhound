@@ -59,8 +59,34 @@ def travel():
     return go_to
 
 
+class Arm:
+    """pick and put_down, with scripts/pick.py. Loaded only when first needed."""
+    def __init__(self):
+        sys.path.insert(0, str(LAYOUT.parent.parent / "scripts"))
+        import pick
+        self.failed, self.picker = pick.Failed, pick.Picker()
+        self.spots = yaml.safe_load(LAYOUT.read_text())["ground"]["put_down"]
+
+    def pick(self, colour, cancelled):
+        return self.attempt(self.picker.pick, colour, cancelled)
+
+    def put_down(self, at, cancelled):
+        if at not in self.spots:
+            return SkillResult(False, f"I can put a box down only at {', '.join(self.spots)}; go_to there first")
+        x, y, into, height = self.spots[at]
+        return self.attempt(self.picker.place, (x, y), into, height, cancelled)
+
+    def attempt(self, do, *args):
+        try:
+            return SkillResult(True, do(*args))
+        except self.failed as reason:
+            return SkillResult(False, str(reason))
+
+
 class Robot:
-    def __init__(self, go_to=None, namespace=""):
+    def __init__(self, go_to=None, namespace="", arm=False):
+        """arm: offer pick and put_down too (needs ./run.sh --arm). Tests hand in their own arm with these two functions."""
+        self.arm = arm
         self.go_to_function, self.wait, self.places = go_to, WAIT, load_places()
         self.deck = yaml.safe_load(LAYOUT.read_text())["deck"]["z"]
         self.image = self.odom = None                  # (message, when it arrived)
@@ -97,7 +123,21 @@ class Robot:
         self.odom = (message, time.monotonic())
 
     def skills(self):
-        return skill_list(self.go_to, self.look, self.where_am_i)
+        return skill_list(self.go_to, self.look, self.where_am_i, *([self.pick, self.put_down] if self.arm else []))
+
+    def pick(self, cancelled, colour):
+        return self.use_arm(lambda arm: arm.pick(colour, cancelled))
+
+    def put_down(self, cancelled):
+        at = self.here().get("at")
+        return self.use_arm(lambda arm: arm.put_down(at, cancelled))
+
+    def use_arm(self, do):
+        if self.arm is True:
+            self.arm = Arm()
+        result = do(self.arm)
+        result.data.update(self.here(), fell=self.fell())
+        return result
 
     def pause(self, on):
         """Stops (True) or starts (False) the simulator's time. True if the simulator did it."""

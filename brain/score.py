@@ -40,8 +40,8 @@ def in_order(wanted, seen):
 
 def job_passed(check, records):
     """The list of what is wrong; empty means the job passed. `records`: dicts with skill, args, success, in order.
-    check: tried / visited (places, in this order), looked_at (places), said (groups of words, one word of each group), ends."""
-    tried, visited, looked, said, at, ends = [], [], [], [], "home", None
+    check: tried / visited (places, in this order), looked_at (places), arm (what it picked and put down, exactly), said (groups of words, one word of each group), ends."""
+    tried, visited, looked, said, arm, at, ends = [], [], [], [], [], "home", None
     for r in records:
         skill, args, ok = r["skill"], r["args"], r["success"]
         if skill == "go_to":
@@ -51,6 +51,8 @@ def job_passed(check, records):
                 visited.append(at)
         elif skill == "look" and ok:
             looked.append(at)
+        elif skill in ("pick", "put_down") and ok:
+            arm.append(args.get("colour", "put_down"))
         elif skill in ("report", "done"):
             said.append(args.get("text") or args.get("summary", ""))
         if skill in ("done", "give_up"):
@@ -60,6 +62,8 @@ def job_passed(check, records):
         problems.append(f"should have tried to go to {check['tried']}, tried {tried}")
     if not in_order(check.get("visited", []), visited):
         problems.append(f"should have visited {check['visited']} in this order, visited {visited}")
+    if arm != check.get("arm", []):
+        problems.append(f"should have picked and put down {check.get('arm', [])}, did {arm}")
     problems += [f"did not look at {place}" for place in check.get("looked_at", []) if place not in looked]
     problems += [f"did not say any of {words}" for words in check.get("said", [])
                  if not any(has_word(text, w) for text in said for w in words)]

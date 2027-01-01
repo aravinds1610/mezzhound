@@ -227,6 +227,7 @@ def main():
     ap.add_argument("--no-browser", action="store_true", help="don't open the page by itself")
     ap.add_argument("--model", default=brain.MODEL)
     ap.add_argument("--host", default=brain.HOST, help="where Ollama listens")
+    ap.add_argument("--arm", action="store_true", help="it may also pick boxes and put them down (needs ./run.sh --arm)")
     args = ap.parse_args()
     for ended in (signal.SIGTERM, signal.SIGHUP):                     # also when its terminal is closed: stop the robot first
         signal.signal(ended, signal.default_int_handler)
@@ -234,7 +235,7 @@ def main():
     if problem:
         ap.error(problem)
     from robot_skills import Robot
-    robot, places = Robot(), load_places()
+    robot, places = Robot(arm=args.arm), load_places()
     skills = robot.skills()
     jobs = Jobs(skills, places, brain.Ollama(args.model, args.host, brain.answer_schema(skills, places)), robot.pause,
                 here=lambda: robot.here().get("here"), fell=robot.fell, put_back=robot.put_back)

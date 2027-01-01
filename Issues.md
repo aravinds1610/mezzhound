@@ -9,11 +9,10 @@ Things that are wrong, missing or untested, and when to deal with them. Test res
 
 | # | Issue | How sure | What to do | Phase |
 |---|---|---|---|---|
-| 1 | On the ramp the robot can fall when it turns on the spot, or when it stands after a stop | Seen with the ramp's policy: 7 of 32 fell. On the floors solved on 1 Jan: 0 of 32 | On the ramp drive in curves only and don't stop for long | 4 |
-| 29 | On the ramp the robot still walks crooked: front feet lift about 1 cm, hind feet only 11 cm apart | Measured. No published policy we tested both walks straight and climbs the ramp | Try walk-these-ways-go2 (MIT, needs converting), or train one policy for both | later |
+| 1 | On the ramp the robot can fall when it turns on the spot, or when it stands after a stop | Seen with the ramp's policy: 7 of 32 fell. On the floors solved on 1 Jan: 0 of 32 | On the ramp drive in curves only and don't stop for long. Not measured yet with the new ramp policy (1 Jan) | 4 |
 | 2 | The walking policy doesn't see walls, edges or columns | Seen | The map must mark every edge and railing; the coverage check also tests for floor that is wrongly marked free | 1, 2 |
 | 19 | The robot walks slower than told: 1.29 to 1.62 m where 2.0 m was asked, start-up included | Seen in 3 runs of `check_ros.py`, cause not known | Nav2 must steer by the real position, not by the asked speed, and must allow enough time | 3 |
-| 20 | Told to stand on the ramp, the robot sometimes walks off by itself | Seen with the ramp's policy. On the floors solved on 1 Jan: 0 cm in 30 s, on both floors | The brain still stops the simulator's time while Qwen thinks. On the floors that may no longer be needed (`--no-pause`): not tried yet | 5, arm |
+| 20 | Told to stand on the ramp, the robot sometimes walks off by itself | Seen with the old ramp policy; not measured yet with the new one. On the floors solved on 1 Jan: 0 cm in 30 s, on both floors | The brain still stops the simulator's time while Qwen thinks. On the floors that may no longer be needed (`--no-pause`): not tried yet | 5, arm |
 | 24 | Where the lidar has seen little, the map can be wrong at edges. With only 1 point in 6 kept, 82 cells beyond the upper floor's railing and 32 on the ramp came out free; with all points, none | Seen on the recorded drive | Never use a map that `scripts/check_coverage.py` has not passed. Don't thin the lidar data | 2, 3 |
 | 27 | The rule for lidar timing was measured on this simulator version, at one render rate | Seen on 2 recordings and confirmed live | After changing Isaac Sim or the render rate, run `scripts/check_lidar.py` and the coverage check again | all |
 | 25 | While the robot is still at the top of the ramp, the upper floor is measured 7 cm too low; it corrects itself once the robot is on it | Seen on the recording | Don't save the map while the robot is on the ramp | 1, 2 |
@@ -31,12 +30,14 @@ Things that are wrong, missing or untested, and when to deal with them. Test res
 | 31 | "Return to where you started" makes Qwen ask where it is, and "go to the racks upstairs" sends it to the top of the ramp only | Seen on 1 Jan: 29 of 30 and 11 of 12 sentences. "Go to the third floor" is refused now | Tell the brain where the job started | later |
 | 8 | The coloured boxes look small from the rack stops (about 18 of 640 pixels), and a large blue crate stands next to the blue box at `rack_U1` | Seen in real pictures. Qwen named the red and the blue box correctly in one try each | Read what Qwen says in the 5c logs | 5c |
 
-## Arm (later)
+## Arm
 
 | # | Issue | How sure | What to do |
 |---|---|---|---|
-| 9 | Facing the rack, the arm is too short: 0.66 m needed, 0.62 m possible. Side-on it needs 0.49 m | Calculated, without collisions or load | Test the reach in the simulator before planning any picking |
-| 10 | The arm can't reach a box lying on the floor. Whether it reaches the top of the dock's pallet is not known | Calculated | Same test |
+| 10 | The arm can't reach a box lying on the floor, and it reaches only about 19 cm into a shelf | Calculated. The pallet's edge at the dock works: seen | Keep boxes near the edge, or a longer arm (plan, 6.5) |
+| 38 | The check by the wall needs a flat wall behind the rack, within 4 m, with a pattern on it or posts in front of it. Without one the robot goes by its steps, and most first grips miss: the gripper has 9 mm to spare on each side | Seen. It then backs up, looks again and retries, up to 3 times, but a missed box is pushed 5 to 8 cm deeper and turned | Fine at the racks G1, G2 and U1. Not tried at U2 |
+| 41 | Bringing a box from upstairs was done once, and without Qwen. Qwen brought two boxes on the ground floor | Seen | Ask it: "bring the blue box from upstairs to the dock" |
+| 39 | A box that stands with its 10 cm side to the robot can't be gripped | Seen: it says so | None, the gripper opens 7.8 cm |
 
 ## Simpler than a real robot
 
@@ -57,6 +58,9 @@ Things that are wrong, missing or untested, and when to deal with them. Test res
 | Issue | Solution | Date |
 |---|---|---|
 | 1, 20, 29 on the floors: crooked walk, falls after turning, wandering off | A second walking policy for the floors; the old one only on the ramp. Numbers in `Status.md` | 1 Jan |
+| 29 on the ramp: limping, hind feet 11 cm apart | A new published policy for the ramp, MoE-CTS, at 0.8 m/s on the slopes. At 0.6 m/s it nearly stalled and reared up 38 degrees | 1 Jan |
+| 9: facing the rack, the arm is too short | The robot walks in until its head is under the shelf's beam | 1 Jan |
+| 40: put down with its feet badly placed, the robot slowly sank and fell, because the floors' policy takes no step when told to stand | When it leans more than 6 degrees for 1 s, it takes a few steps. 3 of 3 starting spots stable | 1 Jan |
 | 36: closing the chat page let the robot walk off | The simulator stays paused. Tested with the real page: 0 cm | 1 Jan |
 | 5: stopping `run.sh` left the simulator running, and two could run at once | The simulator ends together with `run.sh`, and a second one is refused (`runs/sim.lock`). Tested live | 1 Jan |
 | 35: after a Stop on the ramp the robot could not go on | It walks off the ramp the way it faces, then on to its goal. Tested live once, on the way up: `rack_U1` reached | 1 Jan |

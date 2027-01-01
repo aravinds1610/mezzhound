@@ -39,13 +39,14 @@ def main():
     ap.add_argument("--need", type=int, help="how many must pass (default: all)")
     ap.add_argument("--model", default=brain.MODEL)
     ap.add_argument("--host", default=brain.HOST)
+    ap.add_argument("--arm", action="store_true", help="it may also pick boxes and put them down (needs ./run.sh --arm)")
     args = ap.parse_args()
     jobs = [j for j in yaml.safe_load(args.jobs.read_text()) if not args.only or j["name"] in args.only]
     if not jobs:
         sys.exit("no such job")
     signal.signal(signal.SIGINT, signal.default_int_handler)          # Ctrl+C, also when started in the background
     from robot_skills import Robot
-    robot, places, results = Robot(), load_places(), []
+    robot, places, results = Robot(arm=args.arm), load_places(), []
     skills = robot.skills()
     robot.pause(False)                                               # an earlier run may have been stopped during a pause
     go_to = next(s for s in skills if s.name == "go_to")

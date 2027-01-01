@@ -105,7 +105,7 @@ The Mac setup is described step by step in the separate handoff file, `robot-bra
 - **Camera:** one on the robot's front. A wrist camera is a later upgrade.
 
 ### 6.3 Locomotion (works, with one rule)
-- A published policy (go2-stairs-rl) turns `cmd_vel` (vx, vy, yaw rate) into leg joint targets, so Nav2 doesn't care that the robot has legs.
+- Two published policies, one for the floors and one for the ramp (since 1 Jan MoE-CTS, which doesn't limp), turn `cmd_vel` (vx, vy, yaw rate) into leg joint targets, so Nav2 doesn't care that the robot has legs.
 - **The rule: turn in curves while walking, never on the spot.** In curves 64 of 64 robots stayed up; after turning on the spot and standing, 11 of 64 fell.
 - The policy doesn't see walls, edges or columns. Whoever steers has to keep away from them.
 - **If it isn't good enough later:** ANYmal-D, a heavier robot with a policy published by NVIDIA, is the best alternative we found. Not tried yet.
@@ -134,15 +134,26 @@ The Mac setup is described step by step in the separate handoff file, `robot-bra
 
 The space underneath the ramp is closed to the robot. It is left out of the 97%, and the check also reports the figure with it included.
 
-### 6.5 Manipulation (cuMotion)
-- **The base stands still during every pick.** Walk → stop → settle → pick → walk.
-- **Tested:** the arm goes through 10 poses while the robot stands, without a load. The robot moves 3 cm.
-- **The arm is light-duty:** Unitree gives it 0.5 kg. Calculated for our model: about 0.6 kg with the gripper 36 cm forward, 0.2 kg stretched out level. **Tested in the simulator** with the weight fixed in the gripper: 0.3 kg holds in every normal pose, only stretching out level fails; 0.6 kg is too much. Actually gripping a box is not tested yet.
-- **The gripper opens at most 7.8 cm**, so the four boxes are now 10 × 6 × 8 cm. Being small, they are harder to see from a distance.
-- **For boxes up to 2 kg** it takes a stronger arm (AgileX PiPER-H or Unitree Z1, about 4.5 kg), and the walking has to be tested again with it.
-- **To check first:** whether the arm reaches the boxes on the lowest shelf (0.7 m high) from a safe standing place.
-- cuMotion needs a robot description for the D1 (URDF, which we have, and XRDF, which we have to make). We have only used the UR5e's so far.
-- Collisions between the robot's own parts are switched off in the model, so cuMotion has to keep the arm from passing through the body.
+### 6.5 Manipulation (plain inverse kinematics)
+- **One camera, no AI model on the arm** (decided 1 Jan 2027): the front camera also measures depth. Colour, depth and the known size of a box give its place (`scripts/find_box.py`). The simulator's true positions are for scoring only.
+- **See first, then walk in and reach.** Close to the rack the camera is below the shelf and sees no box. So the robot looks from about 1.5 m, remembers the place and walks in facing the rack, its head under the beam (51 cm of room).
+- **The body stands still during every pick.** In the simulator the hand then sways by 0.1 mm.
+- **The arm is light-duty:** Unitree gives it 0.5 kg. With the robot's middle 22 to 30 cm from the shelf's edge it reaches boxes up to 19 cm in (calculated, with the 0.3 kg box at 55 to 80% of the motors' strength). From further away it can't.
+- **The gripper opens at most 7.8 cm**, so it takes the boxes (10 x 6 x 8 cm) by their 6 cm side.
+- **Joint angles** come from `scripts/arm_ik.py`: numpy and scipy, no extra package. Collisions between the robot's own parts are switched off in the model, so this code has to keep the arm out of the body.
+
+**Other arms for the Go2** (looked up 1 Jan 2027; reach calculated from the models, robot's middle 25 cm from the shelf's edge, head-on):
+
+| Arm | Weight | Payload | Gripper opens | Reaches boxes up to | Model |
+|---|---|---|---|---|---|
+| **Unitree D1** (ours) | 3.15 kg in our model (Unitree: 2.4) | 0.5 kg | 6.5 to 7.8 cm | 22 cm in, limited by its weak shoulder | No licence |
+| ARX X5 | 3.6 kg | 2 kg? | 8.8 cm | 37 cm | No licence |
+| Trossen WidowX AI | 4.0 kg | 1.5 kg | 8 cm | 37 cm | BSD-3 |
+| AgileX PiPER | 4.2 kg | 1.5 kg | 7 to 10 cm | 37 cm | MIT |
+| Unitree Z1 | 5.0 kg with gripper | 2 kg | not found | 50 cm | BSD-3, ready in Isaac Sim |
+
+- **We stay with the D1** as long as the boxes lie within about 17 cm of the edge. For deeper or heavier boxes the WidowX AI looks best (open licence, strong shoulder). Nobody was found who has shown it on a Go2, and our walking policies would have to carry 1 kg more: test that first with a dummy weight.
+- **How Spot does it:** it walks to a fixed distance, a camera in the gripper takes the last look, one controller keeps the balance and another moves the arm. We copy the distance and the split, not the camera.
 
 ### 6.6 Lesson carried over from the UR5e project
 An early version of the UR5e setup failed partly because Isaac Sim stamped `/joint_states` with sim time while ROS 2 used wall-clock time.
@@ -297,7 +308,8 @@ Each phase ends with something you can **see working** before the next one start
 | **5a. Skills** ✅ | `go_to`, `look`, `where_am_i`, `report`, `done`, `give_up`, called by a scripted fake brain | The scripted job runs from start to finish: done 31 Dec |
 | **5b. Qwen, single steps** ✅ | Qwen replaces the script for one-step commands | It picks the right skill for a fixed list of test sentences: done 31 Dec, 30 of 30 |
 | **5c. Qwen, full brain** ✅ | Multi-step jobs, such as "find the blue box" | 8 of 10 test jobs, including one with a blocked path. Counted as done 31 Dec by decision, after "find the blue box" passed; the other 9 jobs were not run |
-| **Later: arm** | `find`, `pick` and `place` as extra skills, starting with a reach check in the simulator | Not planned in detail yet |
+| **6. Proper stance on the ramp and stairs** ✅ | A published policy that climbs without limping; no training | See "Phase 6 and 7 in detail" |
+| **7. Arm** | `find`, `pick` and `place` as extra skills: front camera, known box size, inverse kinematics | See "Phase 6 and 7 in detail" |
 
 Phases 1 to 4 need no AI model. A phase counts as done only when its test passes in the simulator, whatever was prepared for it beforehand.
 
@@ -328,6 +340,25 @@ Phases 1 to 4 need no AI model. A phase counts as done only when its test passes
 **What changed on the way:** the stops moved back 0.8 to 0.9 m instead of 0.6 m, because the robot may stand 25 cm past a stop and must still get away. The two ramp stops moved as well. Every route now passes a point 1.2 m before the stop and ends straight, and Nav2 plans once per goal instead of all the time.
 
 **Not in phase 3:** changing floors, and obstacles that are not in the map. Live obstacles come right after 3.5, because the brain's "blocked path" job needs them.
+
+### Phase 6 and 7 in detail (planned 1 Jan 2027)
+
+No training. No run of more than a few minutes, except the full test lists.
+
+| Step | What happens | Passes when |
+|---|---|---|
+| **6.1 Search** ✅ | Published policies for ramps and stairs, for the Go2 or similar robots | Done: MoE-CTS (wty-yy, MIT), trained on stairs up to 25 cm and slopes up to 30 degrees |
+| **6.2 Test field** ✅ | Convert the best two and measure their stance ON the slope and on 15 cm stairs, with the arm | Feet about 25 cm apart or more, feet clearly lifted, at most 1 of 24 falls on the ramp |
+| **6.3 Warehouse** ✅ | The winner takes over the ramp | 10 of 10 trips between the floors, no fall |
+| **7.1 Reach** ✅ | Inverse kinematics, and a hand that stands still at the rack | Hand within 3 cm, sways less than 1 cm, 4 of 4 places |
+| **7.2 Eyes** ✅ | Boxes placed at random, turned and removed; the robot finds them from rack_G1 | At least 95% found, none reported that is gone, within 2 cm |
+| **7.3 Walk in** ✅ | Look, remember, walk in facing the rack, stop where the arm can reach | 9 of 10 within 4 cm |
+| **7.4 Pick** ✅ | Grip, lift, check that the box is really in the hand | 8 of 10 boxes at random places |
+| **7.5 Place** ✅ (5 boxes, not 10) | Carry it away and put it down | 8 of 10 |
+| **7.6 Changing scene** ✅ | Boxes moved or removed between looking and gripping | It notices: looks again, or says that the box is gone. Never claims a box it doesn't have |
+| **7.7 Brain** ✅ | `pick` and `put_down` as skills for Qwen; finding is what `look` and `go_to` already do | "Bring the red box to the dock" |
+
+**No cheating:** boxes are found with the camera only. Code outside the tests may not read `/truth`. What still comes from the simulator is the robot's own position (`/odom`), as in all phases before.
 
 ---
 
@@ -372,7 +403,7 @@ The point is understanding, not just a working demo. Let AI do the plumbing (lau
 2. ~~Which arm?~~ Unitree D1, put together by `scripts/build_robot.py`.
 3. RGB-D on the body only, or a wrist camera too?
 4. ~~Upgrade Isaac Sim?~~ Done: 6.2.0 is installed.
-5. Can the D1 reach boxes on the 0.7 m shelf? Calculated from the arm model, without collisions or load: facing the rack no (0.66 m needed, 0.62 m possible), standing side-on yes (0.49 m). It can't reach a box lying on the floor. To be tested in the simulator.
+5. ~~Can the D1 reach boxes on the 0.7 m shelf?~~ Yes, close to the shelf: see 6.5. Earlier calculation: Calculated from the arm model, without collisions or load: facing the rack no (0.66 m needed, 0.62 m possible), standing side-on yes (0.49 m). It can't reach a box lying on the floor. To be tested in the simulator.
 6. Does the robot stand safely long enough for a pick? It did for the arm test, but it sometimes tips after a turn.
 7. Can the Mac stay on during your test sessions? (Only if the fallback is needed.)
 8. How fast does the 4B answer on the processor, with and without a picture, while the simulator runs?

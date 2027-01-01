@@ -28,7 +28,7 @@ from pathlib import Path
 import yaml
 from PIL import Image
 
-from skills import SkillResult, check_call, load_places, place_names
+from skills import COLOURS, SkillResult, check_call, load_places, place_names
 
 RUNS = Path(__file__).resolve().parent.parent / "runs/brain"
 MODEL, HOST = "qwen3-vl:4b-instruct", "http://127.0.0.1:11434"
@@ -66,7 +66,13 @@ def system_prompt(skills, places):
     skill_lines = "\n".join(f"- {s.name}({', '.join(s.args)}): {s.description}" for s in skills)
     floor_words = {"ground": "ground floor (downstairs)", "upper": "upper floor (upstairs)"}
     place_lines = "\n".join(f"{floor_words[floor]}: {', '.join(names)}" for floor, names in places.items())
-    return f"""You control a robot dog in a warehouse with two floors. It can walk and look, nothing else: it cannot pick up, carry, open or fly.
+    can = "It can walk and look, nothing else: it cannot pick up, carry, open or fly."
+    hands = "Pick up, carry, bring, fetch, push, open: the robot has no hands. Call give_up at once, even if you know where the thing is."
+    if any(s.name == "pick" for s in skills):
+        can = "It can walk, look, and take ONE small coloured box at a time with its arm. It cannot open, push or fly."
+        hands = ("To bring a small box: go_to the rack where it stands, pick its colour, go_to dock, put_down, then done. If you don't know its rack, search first. "
+                 "The arm takes only small red, green, blue or yellow boxes from a rack, and puts them down only at dock. For any other thing or any other place to put it: give_up at once.")
+    return f"""You control a robot dog in a warehouse with two floors. {can}
 Each turn you choose ONE skill. Reply with one JSON object: {{"reason": "what you know and what is still missing, in one or two short sentences", "skill": ..., "args": {{...}}}}
 
 Skills:
@@ -82,7 +88,7 @@ Rules:
 - If the command needs something the robot cannot do, or a place that is not in the list, or has nothing to do with the robot, call give_up at once, without walking or looking.
 - A name that only looks like one in the list, such as a rack number that does not exist, is not in the list. Never swap it for another place. Plain typing mistakes are fine.
 - To find a thing, go to places and look at each. At a rack the camera faces its shelves.
-- Pick up, carry, bring, fetch, push, open: the robot has no hands. Call give_up at once, even if you know where the thing is.
+- {hands}
 - If the command is to find or see a thing, or go to it, and you know where it was seen, go there, or answer if that is all the person wants. If you don't know, search: go to places where you have not looked yet, and look. Not knowing where a thing is, is no reason to give up.
 - A bin, crate or barrel is not a box.
 - If the person asks something you already know ("where is", "what did you see"), or only tells you something, answer with report at once, without walking or looking. Then done.
@@ -95,7 +101,7 @@ def answer_schema(skills, places):
     The reason comes first: with the skill first, the model chose before it had thought (\"it was seen at rack_U1, but ...\")."""
     branches = []
     for skill in skills:
-        args = {name: {"type": "string", "enum": place_names(places)} if kind == "place" else {"type": "string"}
+        args = {name: {"type": "string", "enum": place_names(places)} if kind == "place" else {"type": "string", "enum": list(COLOURS)} if kind == "colour" else {"type": "string"}
                 for name, kind in skill.args.items()}
         branches.append({"type": "object", "required": ["reason", "skill", "args"], "additionalProperties": False, "properties": {
             "reason": {"type": "string"},
@@ -455,6 +461,7 @@ def main(argv=None, skills=None):
     ap.add_argument("command", nargs="?", help='what the robot should do, such as "go to the dock"')
     ap.add_argument("--model", default=MODEL)
     ap.add_argument("--host", default=HOST, help="where Ollama listens")
+    ap.add_argument("--arm", action="store_true", help="it may also pick boxes and put them down (needs ./run.sh --arm)")
     ap.add_argument("--max-turns", type=int, default=MAX_TURNS)
     ap.add_argument("--model-time-limit", type=float, default=MODEL_TIME_LIMIT, metavar="SECONDS")
     ap.add_argument("--no-pause", action="store_true", help="let the simulator go on while the model thinks")
@@ -486,7 +493,7 @@ def main(argv=None, skills=None):
         except ImportError as error:
             print(f"error: ROS 2 is missing ({error}). Run:  source /opt/ros/jazzy/setup.bash", file=sys.stderr)
             return EXIT["error"]
-        robot = Robot()
+        robot = Robot(arm=args.arm)
         skills = robot.skills()
     ask = Script(script["calls"]) if args.script else Ollama(args.model, args.host, answer_schema(skills, places), args.model_time_limit)
     if robot and not args.script and not args.no_pause:

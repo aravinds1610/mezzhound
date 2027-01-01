@@ -29,7 +29,7 @@ NEAR, ANGLE = 0.25, 20.0                     # reached: this close (m) and turne
 NAV_TIME, RAMP_TIME = 150.0, 120.0           # longest time for one Nav2 drive and for the ramp (s of robot time)
 BODY = 0.33                                  # the robot's middle above its feet
 LEVEL = {"ground": 0.0, "upper": 3.3}
-UP_Y, DOWN_Y, TURN_X, END_X = 4.75, 6.25, -5.3, 3.6                                       # middle of the lower and upper flight; where the turn begins; off the ramp
+UP_Y, DOWN_Y, TURN_X, LANDING, END_X = 4.75, 6.25, -5.3, -4.1, 3.6                                     # middle of the lower and upper flight; where the turn begins; where the slopes meet the landing; off the ramp
 half = np.linspace(-math.pi / 2, math.pi / 2, 40)                                        # the landing: half a circle, clear of both railings
 MIDDLE = (UP_Y + DOWN_Y) / 2
 WAY_UP = np.concatenate([np.column_stack([np.arange(END_X, TURN_X, -0.05), np.full(len(np.arange(END_X, TURN_X, -0.05)), UP_Y)]),
@@ -37,7 +37,7 @@ WAY_UP = np.concatenate([np.column_stack([np.arange(END_X, TURN_X, -0.05), np.fu
                          np.column_stack([np.arange(TURN_X, END_X, 0.05), np.full(len(np.arange(TURN_X, END_X, 0.05)), DOWN_Y)])])
 RAMP = {"upper": WAY_UP, "ground": WAY_UP[::-1]}                                         # the way over the ramp to that floor
 FOOT = {"ground": "stairs_bottom", "upper": "stairs_top"}
-SPEED, TURN, AHEAD, NEXT = 0.6, 0.5, 0.6, 0.15                                           # on the ramp: speed, fastest turn, aim this far ahead, done this far before the end
+SPEED, SLOPE, TURN, AHEAD, NEXT = 0.6, 0.8, 0.5, 0.6, 0.15                                         # on the ramp: speed on the landing and on the slopes (slower, the robot nearly stalls and rears up), fastest turn, aim this far ahead, done this far before the end
 
 wrap = lambda a: math.atan2(math.sin(a), math.cos(a))
 clip = lambda v, a: max(-a, min(a, v))
@@ -193,7 +193,8 @@ class Travel:
                     asked = True
                 aim = way[min(int(np.searchsorted(steps, steps[at] + AHEAD)), len(way) - 1)]
                 error = wrap(math.atan2(aim[1] - self.now["y"], aim[0] - self.now["x"]) - self.now["yaw"])
-                self.steer(0.3 if abs(error) > 0.6 else SPEED * (1 - abs(error)), clip(2.0 * error, TURN))
+                speed = SLOPE if self.now["x"] > LANDING else SPEED
+                self.steer(0.3 if abs(error) > 0.6 else speed * (1 - abs(error)), clip(2.0 * error, TURN))
                 self.wait()
                 if np.hypot(*(way[at] - (self.now["x"], self.now["y"]))) > 0.6 and at > 20:
                     raise Failed("too far from the middle of the ramp")

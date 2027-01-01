@@ -1,0 +1,14 @@
+# Jobs with the arm, for phase 7.7:   ./run.sh --headless --arm, Nav2, then   /usr/bin/python3 brain/run_jobs.py --arm --jobs brain/jobs/arm.yaml
+# The checks are explained in multi_step.yaml; arm: what it picked (the colour) and put down, in this order.
+
+- name: bring_red
+  command: "the red box is on rack G1. Bring it to the dock"
+  check: {visited: [rack_G1, dock], arm: [red, put_down], ends: done}
+
+- name: barrel
+  command: "bring me one of the barrels"
+  check: {ends: give_up}
+
+- name: find_and_bring_green
+  command: "find the green box and bring it to the dock"
+  check: {looked_at: [rack_G2], visited: [rack_G2, dock], arm: [green, put_down], ends: done}

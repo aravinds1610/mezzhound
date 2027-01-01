@@ -7,10 +7,13 @@ Services:   /pause         std_srvs/SetBool   stops and starts the time, like th
 ROS 2 out:  /clock, /odom, /tf (odom -> base_link, odom -> base_footprint), /joint_states      50 Hz, sim time
             /front_cam/image_raw, /front_cam/camera_info               5 Hz
             /points, /tf_static (base_link -> lidar)                   10 Hz, only with --lidar
+With --arm: /front_cam/depth, for finding and picking boxes.
+With --test: /test/boxes (String, JSON {"box_red": [x, y, z, degrees] or null}) moves or removes boxes while it runs, and /truth/boxes and /truth/hand
+            (String, JSON) say where things really are. Only test scripts may read /truth: the robot has to find the boxes with its cameras.
 /odom is the simulator's true pose, so nothing drifts yet.
 
 Two walking policies take turns (go2_policy.py): one on the floors, one on the ramp and just before it. The arm starts folded; its motors hold it wherever it was sent.
-The policy needs the ground height around the robot: this script measures it with rays, which a real robot can't do.
+Neither of them is told the ground's height. Older policies (--policy) may need it: then this script measures it with rays, which a real robot can't do.
 """
 import argparse
 import ctypes
@@ -43,6 +46,9 @@ ap.add_argument("--camera", type=float, nargs=3, default=[-1.2, -2.6, 1.3], help
 ap.add_argument("--follow", action="store_true", help="the camera in the window stays behind the robot (to look around freely: choose Perspective in the viewport's camera menu)")
 ap.add_argument("--payload", type=float, default=0.0, metavar="KG", help="for testing: a small box of this weight, fixed in the gripper")
 ap.add_argument("--lidar", action="store_true", help="put a 3D lidar (Ouster OS0) on the head and publish /points, for mapping")
+ap.add_argument("--arm", action="store_true", help="for picking: the front camera also measures depth")
+ap.add_argument("--test", action="store_true", help="tests may move the boxes (/test/boxes) and see the truth (/truth/...)")
+ap.add_argument("--start", type=float, nargs="+", metavar="N", help="X Y DEGREES [HEIGHT OF THE FLOOR, 3.3 is upstairs]: start here on the ground floor instead of at home")
 ap.add_argument("--policy", type=Path, help="this policy.npz everywhere, instead of one for the floors and one for the ramp")
 args, _ = ap.parse_known_args()
 app = SimulationApp({"headless": args.headless, "width": 1280, "height": 720, "multi_gpu": False})
@@ -70,14 +76,16 @@ from rclpy.qos import DurabilityPolicy, QoSProfile  # noqa: E402
 from rclpy.time import Time  # noqa: E402
 from rosgraph_msgs.msg import Clock  # noqa: E402
 from sensor_msgs.msg import JointState  # noqa: E402
+from std_msgs.msg import String  # noqa: E402
 from std_srvs.srv import SetBool, Trigger  # noqa: E402
 from tf2_msgs.msg import TFMessage  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-from go2_policy import FILE, FLAT, LEGS, STAND, Go2Policy, rotation, torque  # noqa: E402
+from go2_policy import FLAT, LEGS, MOE, STAND, Go2Policy, rotation  # noqa: E402
 from ground_rays import ground_height, hide_edges  # noqa: E402
 
+BOXES = ["box_red", "box_green", "box_blue", "box_yellow"]
 ROBOT = "/World/robot/go2/"
 BODY = ROBOT + "base"
 FOLDED = {"Joint2": -1.5, "Joint3": 1.5}       # arm joints that are not at 0 when folded (as in build_robot.py)
@@ -85,6 +93,7 @@ ARM_SPEED, GRIPPER_SPEED = 0.5, 0.02           # rad/s, m/s
 LIMIT = np.array([1.0, 0.4, 0.5], np.float32)  # vx, vy (m/s), turn (rad/s). With the arm on it can fall when turning at 0.8 or more
 PHYSICS_DT, FRAME_DT = 1 / 200, 1 / 20         # physics step, sim time per rendered frame
 CAM_EVERY = 4                                  # one image every 4 frames = 5 Hz
+LEANS = math.cos(math.radians(6))                # standing, it normally leans by 1 to 3 degrees
 RAMP_NEAR, RAMP_LEFT = 0.9, 1.2                # the ramp's policy takes over this far before the ramp's foot or top, and the floor's this far after it (m)
 LIDAR_AT = (0.24, 0.0, 0.12)                   # foot of the lidar: on the head, seen from the body (m). It adds no weight to the robot
 
@@ -95,26 +104,27 @@ for _ in range(20):
     app.update()
 
 
-def camera_graph():
-    keys = og.Controller.Keys
-    og.Controller.edit({"graph_path": "/World/ROS2", "evaluator_name": "execution"}, {
+def camera_graph(name, prim, depth=False):
+    """Publishes a camera's pictures as /NAME/image_raw and /NAME/camera_info, and with depth also /NAME/depth (metres along the view, 32FC1)."""
+    keys, outputs = og.Controller.Keys, ("rgb", "info", "depth") if depth else ("rgb", "info")
+    og.Controller.edit({"graph_path": f"/World/ROS2_{name}", "evaluator_name": "execution"}, {
         keys.CREATE_NODES: [
             ("tick", "omni.graph.action.OnPlaybackTick"),
             ("rp", "isaacsim.core.nodes.IsaacCreateRenderProduct"),
             ("rgb", "isaacsim.ros2.bridge.ROS2CameraHelper"),
             ("info", "isaacsim.ros2.bridge.ROS2CameraInfoHelper"),
-        ],
+        ] + ([("depth", "isaacsim.ros2.bridge.ROS2CameraHelper")] if depth else []),
         keys.CONNECT: [("tick.outputs:tick", "rp.inputs:execIn")] + [
-            c for n in ("rgb", "info") for c in (
+            c for n in outputs for c in (
                 ("rp.outputs:execOut", f"{n}.inputs:execIn"),
                 ("rp.outputs:renderProductPath", f"{n}.inputs:renderProductPath"))],
         keys.SET_VALUES: [
-            ("rp.inputs:cameraPrim", [usdrt.Sdf.Path(f"{BODY}/front_cam")]),
+            ("rp.inputs:cameraPrim", [usdrt.Sdf.Path(prim)]),
             ("rp.inputs:width", 640), ("rp.inputs:height", 480),
-            ("rgb.inputs:type", "rgb"), ("rgb.inputs:topicName", "front_cam/image_raw"),
-            ("info.inputs:topicName", "front_cam/camera_info"),
-        ] + [v for n in ("rgb", "info") for v in (
-            (f"{n}.inputs:frameId", "front_cam"), (f"{n}.inputs:frameSkipCount", CAM_EVERY - 1))],
+            ("rgb.inputs:type", "rgb"), ("rgb.inputs:topicName", f"{name}/image_raw"),
+            ("info.inputs:topicName", f"{name}/camera_info"),
+        ] + ([("depth.inputs:type", "depth"), ("depth.inputs:topicName", f"{name}/depth")] if depth else []) + [v for n in outputs for v in (
+            (f"{n}.inputs:frameId", name), (f"{n}.inputs:frameSkipCount", CAM_EVERY - 1))],
     })
 
 
@@ -171,6 +181,30 @@ class Bridge:
             t.transform.translation.x, t.transform.translation.y, t.transform.translation.z = lidar_at
             self.fixed = self.node.create_publisher(TFMessage, "tf_static", QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
             self.fixed.publish(TFMessage(transforms=[t]))
+
+    def start_test(self):
+        self.boxes, self.moves = None, {}
+        self.node.create_subscription(String, "/test/boxes", lambda m: self.moves.update(json.loads(m.data)), 10)
+        self.truth = {n: self.node.create_publisher(String, f"/truth/{n}", 10) for n in ("boxes", "hand")}
+
+    def test(self, publish):
+        """Moves boxes as told, and says where everything really is."""
+        if self.boxes is None:
+            view = SimulationManager.get_physics_simulation_view()
+            self.boxes = view.create_rigid_body_view(["/World/pick/" + n for n in BOXES])
+            self.hand = view.create_rigid_body_view(ROBOT + "arm_Link6")
+        if self.moves:
+            at, device = self.boxes.get_transforms().numpy(), self.boxes.get_transforms().device
+            for name, to in self.moves.items():
+                a = math.radians(to[3]) / 2 if to else 0
+                at[BOXES.index(name)] = [*to[:3], 0, 0, math.sin(a), math.cos(a)] if to else [0, 60 + BOXES.index(name), -50, 0, 0, 0, 1]
+            every = wp.array(np.arange(len(BOXES)), dtype=wp.uint32, device=device)
+            self.boxes.set_transforms(wp.array(at, dtype=wp.float32, device=device), every)
+            self.boxes.set_velocities(wp.zeros((len(BOXES), 6), dtype=wp.float32, device=device), every)
+            self.moves = {}
+        if publish:
+            self.truth["boxes"].publish(String(data=json.dumps(dict(zip(BOXES, self.boxes.get_transforms().numpy().round(4).tolist())))))
+            self.truth["hand"].publish(String(data=json.dumps(self.hand.get_transforms().numpy()[0].round(4).tolist())))
 
     def on_cmd(self, m):
         self.cmd = np.clip(np.array([m.linear.x, m.linear.y, m.angular.z], np.float32), -LIMIT, LIMIT)
@@ -236,7 +270,8 @@ class Robot:
 
     def __init__(self, bridge):
         self.bridge, self.art, self.n, self.fell, self.stand_until = bridge, None, 0, False, 100
-        self.policies = {where: Go2Policy(1, self.look, args.policy or file) for where, file in (("floor", FLAT), ("ramp", FILE))}
+        self.policies = {where: Go2Policy(1, self.look, args.policy or file) for where, file in (("floor", FLAT), ("ramp", MOE))}
+        self.idle, self.steps, self.way = 0, 0, -1               # standing for so many steps of the policy; see steady()
         self.where, self.target, self.seen = "floor", STAND[None].copy(), None
         s = yaml.safe_load((ROOT / "config/layout.yaml").read_text())["stairs"]
         (x, y), self.ramp_x = s["at"], s["at"][0]
@@ -270,6 +305,18 @@ class Robot:
             self.where, self.policies[where].last = where, np.zeros((1, 12), np.float32)
             print(f"[sim] walking policy for the {where}", flush=True)
         return self.policies[where]
+
+    def steady(self, cmd, up):
+        """The floor's policy stands so still that it takes no step when its feet are badly placed: it slowly sinks to one side and can't get up.
+        So when it has stood for 1 s and leans, it takes a few steps, forward and back in turns."""
+        self.idle = 0 if np.abs(cmd).max() > 0.01 else self.idle + 1
+        if self.where == "floor" and self.idle > 50 and up < LEANS and self.steps == 0:
+            self.steps, self.way = 30, -self.way
+        if self.idle == 0 or self.steps == 0:
+            self.steps = 0
+            return cmd
+        self.steps -= 1
+        return np.array([0.3 * self.way, 0.0, 0.0], np.float32)
 
     def put_back(self):
         """At the start place, standing, arm folded, nothing moving."""
@@ -307,6 +354,8 @@ class Robot:
             self.put_back()
             print("[sim] robot put back at its start", flush=True)
             return
+        if args.test:
+            self.bridge.test(publish=self.n % 20 == 0)
         art = self.art
         q, qd = art.get_dof_positions().numpy(), art.get_dof_velocities().numpy()
         if self.n % 4 == 0:
@@ -314,7 +363,7 @@ class Robot:
             R = rotation(root[:, 3:7])[0]
             if self.n >= self.stand_until:  # hold the standing pose for the first 0.5 s
                 policy = self.choose(*root[0, :2])
-                cmd = self.bridge.command(creep=self.where == "ramp" or args.policy)
+                cmd = self.steady(self.bridge.command(creep=self.where == "ramp" or args.policy), R[2, 2])
                 self.target = policy.act(root, vel, q[:, self.legs], qd[:, self.legs], cmd[None])
                 if self.record_all:
                     g = self.seen[0] if self.seen is not None else np.zeros(1)          # the floor's policy doesn't look at the ground
@@ -340,7 +389,7 @@ class Robot:
                     self.hold[0, i] += np.clip(np.clip(self.bridge.arm[name], *self.limits[i]) - self.hold[0, i], -step, step)
             art.set_dof_position_targets(wp.array(self.hold, dtype=wp.float32, device=self.device), self.index)
         tau = np.zeros((1, len(self.names)), np.float32)
-        tau[:, self.legs] = torque(self.target, q[:, self.legs], qd[:, self.legs])
+        tau[:, self.legs] = self.policies[self.where].torque(self.target, q[:, self.legs], qd[:, self.legs])
         art.set_dof_actuation_forces(wp.array(tau, dtype=wp.float32, device=self.device), self.index)
         self.n += 1
 
@@ -349,6 +398,9 @@ from pxr import UsdGeom  # noqa: E402
 at = UsdGeom.XformCache().GetLocalToWorldTransform(omni.usd.get_context().get_stage().GetPrimAtPath(BODY))
 turn = at.ExtractRotationQuat()
 START = np.array([[*at.ExtractTranslation(), *turn.GetImaginary(), turn.GetReal()]], np.float32)
+if args.start:
+    a = math.radians(args.start[2]) / 2
+    START = np.array([[*args.start[:2], START[0, 2] + sum(args.start[3:]), 0, 0, math.sin(a), math.cos(a)]], np.float32)
 if args.payload:                               # the box's weight becomes part of the hand; the green box is only for looks
     from pxr import Gf, UsdPhysics
     stage = omni.usd.get_context().get_stage()
@@ -372,9 +424,11 @@ if args.payload:                               # the box's weight becomes part o
     held.AddTranslateOp().Set(Gf.Vec3d(*at.tolist()))
     held.AddScaleOp().Set(Gf.Vec3f(*size.tolist()))
     held.CreateDisplayColorAttr([Gf.Vec3f(0.05, 0.6, 0.1)])
-camera_graph()
+camera_graph("front_cam", f"{BODY}/front_cam", args.arm)
 lidar, lidar_at = add_lidar() if args.lidar else (None, None)   # `lidar` is kept: it stops when Python throws it away
 bridge = Bridge(lidar_at)
+if args.test:
+    bridge.start_test()
 robot = Robot(bridge)
 carb.settings.get_settings().set("/persistent/simulation/minFrameRate", 4)  # allow 10 physics steps per frame
 SimulationManager.setup_simulation(dt=PHYSICS_DT)

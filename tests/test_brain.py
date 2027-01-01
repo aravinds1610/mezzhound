@@ -843,3 +843,46 @@ def test_a_place_that_exists_cannot_be_denied(tmp_path, ollama, reason, wrong):
     fake = ollama(call("give_up", reason=reason), GO, DONE)
     code, _, log, ran = go(tmp_path, "x", "--host", fake.host)
     assert bool(events(log, "answer")[0]["error"]) == wrong and (ran == [("go_to", "dock")]) == wrong
+
+
+# ---- the arm (only with --arm)
+
+class FakeArm:
+    def __init__(self):
+        self.asked = []
+
+    def pick(self, colour, cancelled):
+        self.asked.append(("pick", colour))
+        return SkillResult(True, f"I have the {colour} box in my gripper")
+
+    def put_down(self, at, cancelled):
+        self.asked.append(("put_down", at))
+        return SkillResult(True, "I have put the box down")
+
+
+def test_arm_skills_only_when_there_is_an_arm():
+    never = lambda **_: None
+    without, with_arm = skill_list(never, never, never), skill_list(never, never, never, never, never)
+    assert [s.name for s in with_arm if s not in without] and {s.name for s in with_arm} - {s.name for s in without} == {"pick", "put_down"}
+    assert "no hands" in brain.system_prompt(without, PLACES) and "put_down" not in brain.system_prompt(without, PLACES)
+    prompt = brain.system_prompt(with_arm, PLACES)
+    assert "no hands" not in prompt and "cannot pick up" not in prompt and "put_down" in prompt
+    branch = next(b for b in brain.answer_schema(with_arm, PLACES)["anyOf"] if b["properties"]["skill"]["enum"] == ["pick"])
+    assert branch["properties"]["args"]["properties"]["colour"]["enum"] == ["red", "green", "blue", "yellow"]
+    assert check_call(call("pick", colour="red"), with_arm, PLACES) is None and check_call(call("put_down"), with_arm, PLACES) is None
+    assert "unknown colour" in check_call(call("pick", colour="pink"), with_arm, PLACES)
+    assert "unknown skill" in check_call(call("pick", colour="red"), without, PLACES)
+
+
+def test_where_or_lies_arm_gets_the_place(ros):
+    robot, fake = ros
+    robot.arm = arm = FakeArm()
+    skills = {s.name: s for s in robot.skills()}
+    fake.position, fake.running = (-5.0, -6.8, 0.335), True
+    until(lambda: robot.odom is not None and robot.here()["at"] == "dock")
+    assert skills["pick"].function(cancelled=threading.Event(), colour="red").data["at"] == "dock"
+    assert skills["put_down"].function(cancelled=threading.Event()).success
+    fake.position = (0.5, 0.5, 0.335)
+    until(lambda: robot.here()["at"] is None)
+    skills["put_down"].function(cancelled=threading.Event())
+    assert arm.asked == [("pick", "red"), ("put_down", "dock"), ("put_down", None)]

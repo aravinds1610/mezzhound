@@ -1,6 +1,6 @@
 # Status: 1 January 2027
 
-**Goal:** a Go2 robot dog finds its way between two warehouse floors in Isaac Sim, with a vision-language model (Qwen) deciding what to do next. Picking up boxes with its D1 arm comes later.
+**Goal:** a Go2 robot dog finds its way between two warehouse floors in Isaac Sim, with a vision-language model (Qwen) deciding what to do next. It picks small boxes with its D1 arm and brings them to the dock.
 
 **Now:** the robot walks between the floors over a ramp and builds a map of both floors and the ramp with its lidar. It drives by itself to named places on both floors, over the ramp. Qwen picks what to do next, and found the blue box on the upper floor that way.
 
@@ -19,7 +19,8 @@ Plan: `quadruped-vlm-brain-project.md` · Open problems: `Issues.md` · How to r
 | 5a. Skills, called by a script | **Done 31 Dec**: 12 of 12 steps over both floors |
 | 5b. Qwen, one-step commands | **Done 31 Dec**: 30 of 30 test sentences, and 3 of 3 commands with the robot |
 | 5c. Qwen, longer jobs | **Counted as done 31 Dec, by decision:** "find the blue box" passed. The other 9 of the 10 planned jobs, the blocked path among them, were not run (Issue 33) |
-| Later: arm | Moves on command. Picking not started |
+| 6. Proper walk on the ramp | **Done 1 Jan**, 10 of 10 trips |
+| 7. Arm: pick boxes and bring them | **Done 1 Jan**: 20 of 20 picking tries right, 3 boxes brought to the dock, one of them from upstairs. With Qwen: 3 of 3 jobs |
 
 ## What works
 
@@ -28,12 +29,38 @@ Plan: `quadruped-vlm-brain-project.md` · Open problems: `Issues.md` · How to r
 | Warehouse | Two floors, racks and boxes, from NVIDIA's pieces. Dark |
 | Way up | Ramp with a landing: two flights of 17 degrees, 8 m long in all. Back to the staircase: `stairs: kind` in `config/layout.yaml` |
 | Robot | Go2 with the D1 arm standing on its back |
-| Walking | Two published policies, changed by place. Floors: walks straight and stands still. Ramp: go2-stairs-rl, which climbs; walls and drops are hidden from it, because it got stuck or fell when it saw them |
+| Walking | Two published policies, changed by place. Floors: walks straight and stands still. Ramp: MoE-CTS since 1 Jan, which climbs with its feet apart and doesn't limp |
 | Lidar | Ouster OS0 on the head, 10 clouds a second, about 51,000 points each. `./run.sh --lidar` |
 | ROS 2 in | `/cmd_vel` drives, `/arm_command` moves the arm |
 | ROS 2 out | `/odom`, `/tf`, `/joint_states`, `/front_cam/*`, `/clock`; with `--lidar` also `/points` |
 
 ## Test results
+
+### New ramp policy, no more limping (1 Jan)
+
+MoE-CTS, published by wty-yy (MIT licence), trained by its author on stairs and slopes. Nothing was trained here. It doesn't need the ground's height or the body's exact speed from the simulator, which the old one did.
+
+On a test field, with the arm on, 24 robots each, 0.8 m/s:
+
+| | Old policy | **New** |
+|---|---|---|
+| 17 degree ramp | 24 of 24 | **24 of 24** |
+| Stairs, 15 x 40 cm | 24 of 24 | **24 of 24** |
+| Feet apart going up, front / hind | 26 / 16 cm | **34 / 34 cm** |
+| Feet apart going down, front / hind | 8 / 15 cm | **17 / 34 cm** |
+| Leans to one side | 4.6 degrees | **0.6 degrees** |
+
+- At 0.5 m/s it is too slow: 0.25 m/s uphill, and only 8 of 24 climb the stairs.
+- Going down stairs its hind legs stand high and wide. It works, but looks odd.
+- Another published policy, HIMLoco, climbed neither with the arm on: 0 of 24.
+
+In the warehouse, with Nav2 and 0.8 m/s on the slopes:
+
+| Test | Result |
+|---|---|
+| 10 trips between the floors | **PASS, 10 of 10**, 84 to 96 s each, 21 to 25 cm off, no fall or touch |
+| Worst tilt | 29 degrees uphill, 12 downhill, on a slope of 17. At 0.6 m/s it nearly stalled and reared up 38 degrees |
+| Change of policy while walking | 20 times, at most 17 degrees of tilt |
 
 ### New walk: one policy for the floors, one for the ramp (1 Jan)
 
@@ -180,6 +207,23 @@ One run. The test counts everything beside the ramp as solid, so a touch of its 
 | Answer time on the processor, no simulator, no picture | Median 2.1 to 2.7 s, slowest 3.5 s; 7.3 s the first time |
 | `look` and `where_am_i` with the simulator | PASS: right floor and place, picture arrives |
 
+### Picking boxes (1 Jan, no AI model on the arm, no simulator coordinates)
+
+The front camera measures colour and depth, which gives the box's place. The robot remembers it, walks in facing the rack, measures by the wall behind the rack where it really stands, reaches out, and feels with the gripper whether it holds something 6 cm wide. Camera noise is added, and after every look its own position gets an error of up to 2% of the way walked and 0.5 degrees. The true places are used for scoring only.
+
+| Test | Result |
+|---|---|
+| Hand at a planned point, standing beside the rack (`reach_test.py`) | **PASS, 4 of 4**, 0.6 to 1.6 cm off |
+| 12 picks on the ground floor, boxes at random places and turned (`pick_test.py --tricks`) | **PASS, 12 of 12**, every box at the first grip. Two were moved 10 to 15 cm after the first look: picked. Two were taken away: "I see no green box". It never claimed a box it didn't have |
+| 8 picks on the upper floor, same test | **PASS, 8 of 8**, one at the second grip |
+| Position by the wall (`same_wall.py`), on 6 pairs of pictures from both floors, with 48 added errors of up to 3 cm | At most 3 mm left over. In the 12 picks on the ground floor the robot was 0.2 to 2.8 cm off, more than the gripper's 9 mm in 6 of 10 |
+| The same picks before that check, older code | 2 of 7 boxes |
+| Rack to dock with Nav2, green and red (`bring_test.py`) | **PASS, 2 of 2**, side by side on the pallet, about 90 s each |
+| Qwen: "the red box is on rack G1. Bring it to the dock" | **PASS**, 96 s, 5 steps |
+| Qwen: "find the green box and bring it to the dock" | **PASS**, 195 s: looked at two racks, found it, put it beside the red one |
+| Qwen: "bring me one of the barrels" | **PASS**, refused at once |
+| Blue box from the upper floor, over the ramp, to the dock (`bring_test.py blue`) | **PASS**, 137 s, once. An earlier run failed because the check by the wall didn't work upstairs yet |
+
 ### Arm (27 Dec, robot standing)
 
 | Test | Result |
@@ -188,7 +232,7 @@ One run. The test counts everything beside the ramp as solid, so a touch of its 
 | `arm_test.py --load`, 0.3 kg fixed in the gripper (`./run.sh --payload 0.3`) | 6 of 7 poses hold, robot stays up. Only "stretched level" fails, as calculated |
 | Same with 0.6 kg | 3 of 7 poses hold |
 
-## The old policy's weaknesses, now only on the ramp
+## The old policy's weaknesses, no longer used since 1 Jan
 
 - **It limps** (measured 31 Dec): front feet lift about 1 cm, hind feet 5.5 cm and only 11 cm apart, tail sagging. It is the policy's habit: the motors work at 42% of their limit, and the feet don't slip.
 - **It falls or wanders off** after turning on the spot or stopping. So: don't stop on the ramp for long, and never turn on the spot there.
